@@ -354,15 +354,23 @@ class DashboardMetricService
             ->limit(100)
             ->get();
 
+        $baaOpenCount = $this->sourceQuery(BaaOpen::class)
+            ->where('segmen', $segment)
+            ->count();
+        $soOpenCount = $this->sourceQuery(SoOpen::class)
+            ->where('segmen', $segment)
+            ->count();
+
         $details = [
             'units' => $transactions()
                 ->whereNotNull('segmenicon')
                 ->where('segmenicon', '<>', '')
                 ->select('segmenicon')
+                ->selectRaw('COUNT(DISTINCT customer_id) AS customer_count')
+                ->selectRaw('COUNT(*) AS transaction_count')
                 ->selectRaw('SUM(grand_total) AS total')
                 ->groupBy('segmenicon')
                 ->orderByDesc('total')
-                ->limit(10)
                 ->get(),
             'co_nr' => $transactions()
                 ->selectRaw("COALESCE(NULLIF(TRIM(co_nr), ''), 'Tidak diketahui') AS kategori")
@@ -382,6 +390,8 @@ class DashboardMetricService
                 ->get(),
             'baa_open' => $baaOpen,
             'so_open' => $soOpen,
+            'baa_open_count' => $baaOpenCount,
+            'so_open_count' => $soOpenCount,
             'pipeline_value_column' => $pipelineValueColumn,
             'potentials' => collect(),
             'potential_optional_columns' => [],
@@ -405,6 +415,7 @@ class DashboardMetricService
 
         $details['projection'] = [
             'year' => $year + 1,
+            'retention_pct' => (string) $coRetention,
             'estimasi_co' => $coEstimate,
             'potensi_nr' => $nrEstimate,
             'total' => $segment === 'PLN'

@@ -22,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        View::composer('layouts.app', function (ViewInstance $view): void {
+        View::composer(['layouts.app', 'dashboard.segment'], function (ViewInstance $view): void {
             $view->with('latestImport', ImportBatch::query()
                 ->where('status', 'completed')
                 ->latest('id')

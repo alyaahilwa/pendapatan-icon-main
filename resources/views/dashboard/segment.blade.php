@@ -4,123 +4,125 @@
 @section('page-heading', 'Dashboard Segmen '.$segment)
 
 @section('content')
-    @php
-        $projection = $details['projection'];
-        $projectionValue = static fn (mixed $value): string => $value === null
-            ? 'Belum ada sumber data'
-            : \App\Support\Currency::format($value);
-    @endphp
+    @if($segment === 'PLN')
+        @include('dashboard.partials.segment-pln')
+    @else
+        @php
+            $projection = $details['projection'];
+            $projectionValue = static fn (mixed $value): string => $value === null
+                ? 'Belum ada sumber data'
+                : \App\Support\Currency::format($value);
+        @endphp
 
-    <div class="space-y-5">
-        <section class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-            <div>
-                <p class="text-sm font-semibold {{ $segment === 'PLN' ? 'text-blue-700' : 'text-violet-700' }}">
-                    SBU Regional Sumbagsel · Tahun {{ $filters['tahun'] }}
-                </p>
-                <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Segmen {{ $segment }}</h2>
-                <p class="mt-1 text-sm text-slate-600">Realisasi {{ $periodLabel }}, recurring, pipeline, dan proyeksi segmen.</p>
-            </div>
-            <form method="GET" action="{{ route('segment.'.strtolower($segment)) }}" class="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-3 xl:grid-cols-5">
-                <label class="text-xs font-medium text-slate-600">Tahun
-                    <select name="tahun" class="filter-select">
-                        @foreach(array_unique(array_merge($years, [$filters['tahun']])) as $year)
-                            <option value="{{ $year }}" @selected($filters['tahun'] === (int) $year)>{{ $year }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label class="text-xs font-medium text-slate-600">Rekap
-                    <select name="frekuensi" class="filter-select">
-                        <option value="mingguan" @selected($filters['frekuensi'] === 'mingguan')>Mingguan</option>
-                        <option value="bulanan" @selected($filters['frekuensi'] === 'bulanan')>Bulanan</option>
-                        <option value="tahunan" @selected($filters['frekuensi'] === 'tahunan')>Tahunan</option>
-                    </select>
-                </label>
-                <label class="text-xs font-medium text-slate-600">Bulan
-                    <select name="bulan" class="filter-select">
-                        <option value="">Semua bulan</option>
-                        @foreach($months as $number => $month)
-                            <option value="{{ $number }}" @selected($filters['bulan'] === $number)>{{ $month }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label class="text-xs font-medium text-slate-600">Minggu ke
-                    <select name="minggu" class="filter-select">
-                        <option value="">Semua minggu</option>
-                        @foreach(range(1, 53) as $number)
-                            <option value="{{ $number }}" @selected($filters['minggu'] === $number)>Minggu {{ $number }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <button class="col-span-2 self-end rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 sm:col-span-1">Terapkan Filter</button>
-            </form>
-        </section>
+        <div class="space-y-5">
+            <section class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-violet-700">
+                        SBU Regional Sumbagsel · Tahun {{ $filters['tahun'] }}
+                    </p>
+                    <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Segmen {{ $segment }}</h2>
+                    <p class="mt-1 text-sm text-slate-600">Realisasi {{ $periodLabel }}, recurring, pipeline, dan proyeksi segmen.</p>
+                </div>
+                <form method="GET" action="{{ route('segment.'.strtolower($segment)) }}" class="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-3 xl:grid-cols-5">
+                    <label class="text-xs font-medium text-slate-600">Tahun
+                        <select name="tahun" class="filter-select">
+                            @foreach(array_unique(array_merge($years, [$filters['tahun']])) as $year)
+                                <option value="{{ $year }}" @selected($filters['tahun'] === (int) $year)>{{ $year }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="text-xs font-medium text-slate-600">Rekap
+                        <select name="frekuensi" class="filter-select">
+                            <option value="mingguan" @selected($filters['frekuensi'] === 'mingguan')>Mingguan</option>
+                            <option value="bulanan" @selected($filters['frekuensi'] === 'bulanan')>Bulanan</option>
+                            <option value="tahunan" @selected($filters['frekuensi'] === 'tahunan')>Tahunan</option>
+                        </select>
+                    </label>
+                    <label class="text-xs font-medium text-slate-600">Bulan
+                        <select name="bulan" class="filter-select">
+                            <option value="">Semua bulan</option>
+                            @foreach($months as $number => $month)
+                                <option value="{{ $number }}" @selected($filters['bulan'] === $number)>{{ $month }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="text-xs font-medium text-slate-600">Minggu ke
+                        <select name="minggu" class="filter-select">
+                            <option value="">Semua minggu</option>
+                            @foreach(range(1, 53) as $number)
+                                <option value="{{ $number }}" @selected($filters['minggu'] === $number)>Minggu {{ $number }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button class="col-span-2 self-end rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 sm:col-span-1">Terapkan Filter</button>
+                </form>
+            </section>
 
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="KPI segmen {{ $segment }}">
-            @foreach([
-                ['Realisasi '.$periodLabel, $metric['realisasi']],
-                ['Recurring', $metric['recurring']],
-                ['As Is', $metric['as_is']],
-                ['Target RKAP', $metric['target']],
-                ['BAA Open', $metric['baa_open']],
-                ['SO Open', $metric['so_open']],
-                ['Prognosa '.$filters['tahun'], $metric['prognosa']],
-                ['Pencapaian Prognosa', number_format($metric['persen_pencapaian'], 2, ',', '.').'%'],
-            ] as [$label, $value])
-                <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-600">{{ $label }}</p>
-                    <p class="mt-2 break-words text-lg font-bold text-slate-900">
-                        {{ is_string($value) && str_ends_with($value, '%') ? $value : \App\Support\Currency::format($value) }}
+            <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="KPI segmen {{ $segment }}">
+                @foreach([
+                    ['Realisasi '.$periodLabel, $metric['realisasi']],
+                    ['Recurring', $metric['recurring']],
+                    ['As Is', $metric['as_is']],
+                    ['Target RKAP', $metric['target']],
+                    ['BAA Open', $metric['baa_open']],
+                    ['SO Open', $metric['so_open']],
+                    ['Prognosa '.$filters['tahun'], $metric['prognosa']],
+                    ['Pencapaian Prognosa', number_format($metric['persen_pencapaian'], 2, ',', '.').'%'],
+                ] as [$label, $value])
+                    <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-600">{{ $label }}</p>
+                        <p class="mt-2 break-words text-lg font-bold text-slate-900">
+                            {{ is_string($value) && str_ends_with($value, '%') ? $value : \App\Support\Currency::format($value) }}
+                        </p>
+                    </article>
+                @endforeach
+            </section>
+
+            <section class="grid gap-4 xl:grid-cols-2">
+                <article class="panel">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-lg font-semibold text-slate-900">Tren Pendapatan Bulanan {{ $filters['tahun'] }}</h3>
+                            <p class="mt-1 text-sm text-slate-600">Realisasi dan recurring sesudah cutoff segmen.</p>
+                        </div>
+                        <span class="rounded-full bg-violet-50 text-violet-800 px-3 py-1 text-xs font-semibold">Segmen {{ $segment }}</span>
+                    </div>
+                    <div class="mt-4 h-72">
+                        <canvas id="segmentMonthlyChart" role="img" aria-label="Grafik bulanan segmen {{ $segment }}"></canvas>
+                    </div>
+                    <script>
+                        window.segmentMonthlyLabel = {{ \Illuminate\Support\Js::from($segment) }};
+                        window.segmentMonthlyData = (() => {
+                            const s = {{ \Illuminate\Support\Js::from($monthlySummary ?? []) }};
+                            const nested = s && typeof s === 'object' ? (s.series || s.data || {}) : {};
+                            const toArr = (v) => Array.isArray(v) ? v.map((n) => Number(n ?? 0)) : [];
+                            return {
+                                labels: Array.isArray(s?.labels)
+                                    ? s.labels
+                                    : (Array.isArray(s?.months) ? s.months : (Array.isArray(nested?.labels) ? nested.labels : [])),
+                                actuals: toArr(s?.actuals ?? s?.actual ?? s?.actualSeries ?? s?.actual_series ?? s?.realisasi ?? nested?.actuals ?? nested?.actual ?? nested?.actualSeries ?? nested?.actual_series ?? []),
+                                recurring: toArr(s?.recurring ?? s?.recurringSeries ?? s?.recurring_series ?? nested?.recurring ?? nested?.recurringSeries ?? nested?.recurring_series ?? []),
+                                projection: toArr(s?.projection ?? s?.projections ?? s?.projectionSeries ?? s?.projection_series ?? s?.prognosa ?? s?.prognosaSeries ?? s?.prognosa_series ?? nested?.projection ?? nested?.projections ?? nested?.projectionSeries ?? nested?.projection_series ?? []),
+                            };
+                        })();
+                    </script>
+                    <p class="mt-3 text-xs text-slate-600">
+                        @if($cutoff['month_name'])
+                            Cutoff bulan posting terakhir segmen {{ $segment }}: {{ $cutoff['month_name'] }}. Kelengkapan bulan tidak dapat dipastikan dari data sumber.
+                        @else
+                            Belum ada realisasi LK untuk segmen {{ $segment }} pada tahun ini.
+                        @endif
                     </p>
                 </article>
-            @endforeach
-        </section>
 
-        <section class="grid gap-4 xl:grid-cols-2">
-            <article class="panel">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h3 class="text-lg font-semibold text-slate-900">Tren Pendapatan Bulanan {{ $filters['tahun'] }}</h3>
-                        <p class="mt-1 text-sm text-slate-600">Realisasi dan recurring sesudah cutoff segmen.</p>
-                    </div>
-                    <span class="rounded-full {{ $segment === 'PLN' ? 'bg-blue-50 text-blue-800' : 'bg-violet-50 text-violet-800' }} px-3 py-1 text-xs font-semibold">Segmen {{ $segment }}</span>
-                </div>
-                <div class="mt-4 h-72">
-                    <canvas id="segmentMonthlyChart" role="img" aria-label="Grafik bulanan segmen {{ $segment }}"></canvas>
-                </div>
-                <script>
-                    window.segmentMonthlyLabel = {{ \Illuminate\Support\Js::from($segment) }};
-                    window.segmentMonthlyData = (() => {
-                        const s = {{ \Illuminate\Support\Js::from($monthlySummary ?? []) }};
-                        const nested = s && typeof s === 'object' ? (s.series || s.data || {}) : {};
-                        const toArr = (v) => Array.isArray(v) ? v.map((n) => Number(n ?? 0)) : [];
-                        return {
-                            labels: Array.isArray(s?.labels)
-                                ? s.labels
-                                : (Array.isArray(s?.months) ? s.months : (Array.isArray(nested?.labels) ? nested.labels : [])),
-                            actuals: toArr(s?.actuals ?? s?.actual ?? s?.actualSeries ?? s?.actual_series ?? s?.realisasi ?? nested?.actuals ?? nested?.actual ?? nested?.actualSeries ?? nested?.actual_series ?? []),
-                            recurring: toArr(s?.recurring ?? s?.recurringSeries ?? s?.recurring_series ?? nested?.recurring ?? nested?.recurringSeries ?? nested?.recurring_series ?? []),
-                            projection: toArr(s?.projection ?? s?.projections ?? s?.projectionSeries ?? s?.projection_series ?? s?.prognosa ?? s?.prognosaSeries ?? s?.prognosa_series ?? nested?.projection ?? nested?.projections ?? nested?.projectionSeries ?? nested?.projection_series ?? []),
-                        };
-                    })();
-                </script>
-                <p class="mt-3 text-xs text-slate-600">
-                    @if($cutoff['month_name'])
-                        Cutoff bulan posting terakhir segmen {{ $segment }}: {{ $cutoff['month_name'] }}. Kelengkapan bulan tidak dapat dipastikan dari data sumber.
-                    @else
-                        Belum ada realisasi LK untuk segmen {{ $segment }} pada tahun ini.
-                    @endif
-                </p>
-            </article>
-
-            <article class="panel">
-                <h3 class="text-lg font-semibold text-slate-900">Proyeksi {{ $projection['year'] }}</h3>
-                <p class="mt-1 text-sm text-slate-600">Estimasi CO menggunakan run-rate recurring Desember dan retensi yang dikonfigurasi admin.</p>
-                <div class="mt-4 grid gap-3 {{ $segment === 'PUBLIK' ? 'sm:grid-cols-3' : 'sm:grid-cols-1' }}">
-                    <div class="rounded-xl bg-slate-50 p-4">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-600">Estimasi CO {{ $segment }} {{ $projection['year'] }}</p>
-                        <p class="mt-2 break-words font-bold text-slate-900">{{ $projectionValue($projection['estimasi_co']) }}</p>
-                    </div>
-                    @if($segment === 'PUBLIK')
+                <article class="panel">
+                    <h3 class="text-lg font-semibold text-slate-900">Proyeksi {{ $projection['year'] }}</h3>
+                    <p class="mt-1 text-sm text-slate-600">Estimasi CO menggunakan run-rate recurring Desember dan retensi yang dikonfigurasi admin.</p>
+                    <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div class="rounded-xl bg-slate-50 p-4">
+                            <p class="text-xs font-semibold uppercase tracking-wide text-slate-600">Estimasi CO {{ $segment }} {{ $projection['year'] }}</p>
+                            <p class="mt-2 break-words font-bold text-slate-900">{{ $projectionValue($projection['estimasi_co']) }}</p>
+                        </div>
                         <div class="rounded-xl bg-violet-50 p-4">
                             <p class="text-xs font-semibold uppercase tracking-wide text-violet-800">Potensi NR Publik {{ $projection['year'] }}</p>
                             <p class="mt-2 break-words font-bold text-slate-900">{{ $projectionValue($projection['potensi_nr']) }}</p>
@@ -129,41 +131,10 @@
                             <p class="text-xs font-semibold uppercase tracking-wide text-blue-800">Total Proyeksi Publik {{ $projection['year'] }}</p>
                             <p class="mt-2 break-words font-bold text-slate-900">{{ $projectionValue($projection['total']) }}</p>
                         </div>
-                    @endif
-                </div>
-            </article>
-        </section>
-
-        @if($segment === 'PLN')
-            <section class="grid gap-4 xl:grid-cols-3">
-                @foreach([
-                    ['Top Unit / Entitas PLN · SEGMENICON', $details['units'], 'segmenicon', 'total'],
-                    ['Komposisi CO / NR', $details['co_nr'], 'kategori', 'total'],
-                    ['Top Layanan', $details['services'], 'icon_product', 'total'],
-                ] as [$title, $rows, $labelColumn, $amountColumn])
-                    <article class="panel">
-                        <h3 class="text-base font-semibold text-slate-900">{{ $title }}</h3>
-                        @if($rows->isEmpty())
-                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">Belum ada data pada periode ini.</p>
-                        @else
-                            <div class="mt-3 overflow-x-auto">
-                                <table class="data-table">
-                                    <thead><tr><th>Nama</th><th>Nilai</th></tr></thead>
-                                    <tbody>
-                                        @foreach($rows as $row)
-                                            <tr>
-                                                <td>{{ $row->{$labelColumn} }}</td>
-                                                <td>{{ \App\Support\Currency::format($row->{$amountColumn}) }}</td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @endif
-                    </article>
-                @endforeach
+                    </div>
+                </article>
             </section>
-        @else
+
             @php
                 $potentialSummary = $potentialData['summary'];
                 $priorityCards = [
@@ -1305,6 +1276,6 @@
                     });
                 });
             </script>
-        @endif
-    </div>
+        </div>
+    @endif
 @endsection

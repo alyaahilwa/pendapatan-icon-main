@@ -63,12 +63,25 @@ class DashboardController extends Controller
         Request $request,
         DashboardMetricService $metrics,
         PublicPotentialService $potentials,
+        SalesPerformanceService $sales,
         string $segment,
     ): View {
         abort_unless(in_array($segment, ['PLN', 'PUBLIK'], true), 404);
 
         $filters = $this->filters($request, $metrics, $segment);
         $dashboard = $metrics->segmentDashboard($filters);
+
+        $salesPerformance = $segment === 'PLN'
+            ? $sales->performance([
+                'tahun' => $filters['tahun'],
+                'bulan' => $filters['bulan'],
+                'minggu' => $filters['minggu'],
+                'frekuensi' => $filters['frekuensi'] === 'mingguan' ? 'mingguan' : 'bulanan',
+                'segmen' => 'PLN',
+                'sales' => null,
+                'scenario' => 'as_is',
+            ])
+            : null;
 
         return view('dashboard.segment', [
             'filters' => $filters,
@@ -83,6 +96,16 @@ class DashboardController extends Controller
             'monthlySummary' => $metrics->monthlySummary($filters['tahun'], $segment),
             'cutoff' => $metrics->cutoffInfo($filters['tahun'], $segment),
             'coBreakdown' => $segment === 'PUBLIK' ? $metrics->publicCoBreakdown((int) $filters['tahun'] + 1) : null,
+            'salesPerformance' => $salesPerformance,
+            'salesOptions' => $segment === 'PLN' ? config('excel_mapping.canonical_sales', []) : [],
+            'salesDataUrl' => $segment === 'PLN' ? route('sales.data') : null,
+            'exportUrl' => route('reports.export', array_filter([
+                'tahun' => $filters['tahun'],
+                'frekuensi' => $filters['frekuensi'],
+                'bulan' => $filters['bulan'],
+                'minggu' => $filters['minggu'],
+                'segmen' => $segment,
+            ], static fn (mixed $value): bool => $value !== null && $value !== '')),
         ]);
     }
 

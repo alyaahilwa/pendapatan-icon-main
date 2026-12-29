@@ -435,55 +435,196 @@ function formatPersen(value) {
     return `${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(percentage) ? percentage : 0)}%`;
 }
 
+function createDiagonalHatchPattern(strokeColor = '#00A2C2', backgroundColor = '#EAF9FC') {
+    const patternCanvas = document.createElement('canvas');
+    patternCanvas.width = 10;
+    patternCanvas.height = 10;
+    const ctx = patternCanvas.getContext('2d');
+    if (!ctx) {
+        return backgroundColor;
+    }
+    ctx.fillStyle = backgroundColor;
+    ctx.fillRect(0, 0, 10, 10);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.lineTo(10, -2);
+    ctx.moveTo(0, 12);
+    ctx.lineTo(12, 0);
+    ctx.stroke();
+
+    return ctx.createPattern(patternCanvas, 'repeat') || backgroundColor;
+}
+
 const segmentChartCanvas = document.getElementById('segmentMonthlyChart');
 if (segmentChartCanvas && window.segmentMonthlyData) {
-    const segmentColor = window.segmentMonthlyLabel === 'PLN' ? '#005EB8' : '#7C3AED';
-    new Chart(segmentChartCanvas, {
-        type: 'bar',
-        data: {
-            labels: window.segmentMonthlyData.labels,
-            datasets: [
-                {
-                    label: 'Realisasi',
-                    data: window.segmentMonthlyData.actuals,
-                    backgroundColor: segmentColor,
-                    stack: 'pendapatan',
+    const isPlnFigma = window.segmentMonthlyLabel === 'PLN' && Boolean(document.getElementById('pln-segment-figma'));
+
+    if (isPlnFigma) {
+        const shortMonthNames = (label) => {
+            const map = {
+                Januari: 'Jan', Februari: 'Feb', Maret: 'Mar', April: 'Apr',
+                Mei: 'Mei', Juni: 'Jun', Juli: 'Jul', Agustus: 'Agu',
+                September: 'Sep', Oktober: 'Okt', November: 'Nov', Desember: 'Des',
+            };
+            return map[label] ?? label;
+        };
+        const fullLabels = window.segmentMonthlyData.labels ?? [];
+        const shortLabels = fullLabels.map(shortMonthNames);
+        const hatchPattern = createDiagonalHatchPattern('#00A2C2', '#EAF9FC');
+
+        new Chart(segmentChartCanvas, {
+            type: 'bar',
+            data: {
+                labels: shortLabels,
+                datasets: [
+                    {
+                        label: 'Pendapatan Terealisasi',
+                        data: window.segmentMonthlyData.actuals,
+                        backgroundColor: '#0099B8',
+                        borderRadius: { topLeft: 6, topRight: 6 },
+                        borderSkipped: false,
+                        barPercentage: 0.46,
+                        categoryPercentage: 0.72,
+                        stack: 'pendapatan',
+                        order: 2,
+                    },
+                    {
+                        label: 'Recurring Pelanggan Aktif (Belum Terealisasi)',
+                        data: window.segmentMonthlyData.recurring,
+                        backgroundColor: hatchPattern,
+                        borderColor: '#3BBAD2',
+                        borderWidth: 1.2,
+                        borderRadius: { topLeft: 6, topRight: 6 },
+                        borderSkipped: false,
+                        barPercentage: 0.46,
+                        categoryPercentage: 0.72,
+                        stack: 'pendapatan',
+                        order: 2,
+                    },
+                    {
+                        label: 'Nilai Proyeksi (Prognosa)',
+                        data: window.segmentMonthlyData.projection,
+                        type: 'line',
+                        borderColor: '#D97706',
+                        borderWidth: 2,
+                        borderDash: [5, 4],
+                        pointBackgroundColor: '#FFFFFF',
+                        pointBorderColor: '#D97706',
+                        pointBorderWidth: 2,
+                        pointRadius: 3.5,
+                        pointHoverRadius: 5.5,
+                        tension: 0.25,
+                        fill: false,
+                        order: 1,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#083A4A',
+                        titleColor: '#FFFFFF',
+                        bodyColor: '#E2F3F7',
+                        borderColor: '#13576B',
+                        borderWidth: 1,
+                        padding: 12,
+                        cornerRadius: 10,
+                        usePointStyle: true,
+                        callbacks: {
+                            title: (items) => {
+                                const idx = items[0]?.dataIndex ?? 0;
+                                const monthName = fullLabels[idx] ?? items[0]?.label ?? '';
+                                return window.segmentMonthlyYear ? `${monthName} ${window.segmentMonthlyYear}` : monthName;
+                            },
+                            label: (context) => {
+                                const rawVal = Number(context.raw ?? 0) * 1_000_000_000;
+                                return ` ${context.dataset.label}: ${formatSingkat(rawVal)}`;
+                            },
+                            afterBody: (items) => {
+                                const idx = items[0]?.dataIndex ?? 0;
+                                const actual = (window.segmentMonthlyData.actuals[idx] ?? 0) * 1_000_000_000;
+                                const recurring = (window.segmentMonthlyData.recurring[idx] ?? 0) * 1_000_000_000;
+                                return [`Total bulan ini: ${formatSingkat(actual + recurring)}`];
+                            },
+                        },
+                    },
                 },
-                {
-                    label: 'Recurring belum terealisasi',
-                    data: window.segmentMonthlyData.recurring,
-                    backgroundColor: '#BFDBFE',
-                    stack: 'pendapatan',
-                },
-                {
-                    label: 'Proyeksi bulanan',
-                    data: window.segmentMonthlyData.projection,
-                    type: 'line',
-                    borderColor: '#F59E0B',
-                    borderDash: [6, 4],
-                    pointRadius: 2,
-                    fill: false,
-                },
-            ],
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
-                tooltip: {
-                    callbacks: {
-                        label: (context) => `${context.dataset.label}: ${currency.format(context.raw * 1_000_000_000)}`,
+                scales: {
+                    x: {
+                        stacked: true,
+                        grid: { display: false },
+                        border: { display: false },
+                        ticks: { color: '#5B7A88', font: { size: 11, weight: '500' } },
+                    },
+                    y: {
+                        stacked: true,
+                        beginAtZero: true,
+                        border: { display: false },
+                        grid: { color: '#EBF4F7' },
+                        ticks: {
+                            color: '#6B8896',
+                            font: { size: 11 },
+                            callback: (value) => `${value} M`,
+                        },
                     },
                 },
             },
-            scales: {
-                x: { stacked: true, grid: { display: false } },
-                y: { stacked: true, beginAtZero: true, ticks: { callback: (value) => `${value} M` } },
+        });
+    } else {
+        const segmentColor = window.segmentMonthlyLabel === 'PLN' ? '#005EB8' : '#7C3AED';
+        new Chart(segmentChartCanvas, {
+            type: 'bar',
+            data: {
+                labels: window.segmentMonthlyData.labels,
+                datasets: [
+                    {
+                        label: 'Realisasi',
+                        data: window.segmentMonthlyData.actuals,
+                        backgroundColor: segmentColor,
+                        stack: 'pendapatan',
+                    },
+                    {
+                        label: 'Recurring belum terealisasi',
+                        data: window.segmentMonthlyData.recurring,
+                        backgroundColor: '#BFDBFE',
+                        stack: 'pendapatan',
+                    },
+                    {
+                        label: 'Proyeksi bulanan',
+                        data: window.segmentMonthlyData.projection,
+                        type: 'line',
+                        borderColor: '#F59E0B',
+                        borderDash: [6, 4],
+                        pointRadius: 2,
+                        fill: false,
+                    },
+                ],
             },
-        },
-    });
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => `${context.dataset.label}: ${currency.format(context.raw * 1_000_000_000)}`,
+                        },
+                    },
+                },
+                scales: {
+                    x: { stacked: true, grid: { display: false } },
+                    y: { stacked: true, beginAtZero: true, ticks: { callback: (value) => `${value} M` } },
+                },
+            },
+        });
+    }
 }
 
 if (window.coBreakdownData) {
@@ -1288,3 +1429,640 @@ if (revenueDashboard && window.revenueSummary) {
         }
     });
 }
+
+const plnSegmentRoot = document.getElementById('pln-segment-figma');
+if (plnSegmentRoot) {
+    // 1. PLN Sales Performance + Top 5 Sales
+    const salesSection = document.getElementById('pln-sales-section');
+    const salesCanvas = document.getElementById('plnSalesTrendChart');
+    if (salesSection && salesCanvas) {
+        let plnScenario = 'as_is';
+        let plnFreq = salesSection.dataset.frekuensi || 'bulanan';
+        let plnSalesRequestId = 0;
+        let plnSalesData = window.plnSalesData ?? null;
+        let plnSalesChart = null;
+
+        const salesSelect = salesSection.querySelector('[data-pln-sales-select]');
+        const freqButtons = salesSection.querySelectorAll('[data-pln-sales-freq]');
+        const scenarioButtons = salesSection.querySelectorAll('[data-pln-scenario]');
+        const errorEl = salesSection.querySelector('[data-pln-sales-error]');
+        const loadingEl = salesSection.querySelector('[data-pln-sales-loading]');
+        const emptyEl = salesSection.querySelector('[data-pln-sales-empty]');
+        const chartWrap = salesSection.querySelector('[data-pln-sales-chart-wrap]');
+        const topSalesListEl = salesSection.querySelector('[data-pln-top-sales]');
+
+        const scenarioMeta = {
+            as_is: { label: 'As Is', totalKey: 'total_as_is' },
+            most_likely: { label: 'Most Likely', totalKey: 'total_most_likely' },
+            optimism: { label: 'Optimism', totalKey: 'total_optimism' },
+        };
+
+        const isPlnComponentActive = (component) => component === 'realisasi'
+            || (component === 'baa_open' && plnScenario !== 'as_is')
+            || (component === 'so_open' && plnScenario === 'optimism');
+
+        const shortMonth = (label) => {
+            const map = {
+                Januari: 'Jan', Februari: 'Feb', Maret: 'Mar', April: 'Apr',
+                Mei: 'Mei', Juni: 'Jun', Juli: 'Jul', Agustus: 'Agu',
+                September: 'Sep', Oktober: 'Okt', November: 'Nov', Desember: 'Des',
+            };
+            return map[label] ?? label;
+        };
+
+        const renderPlnFormula = (data) => {
+            const comp = data?.composition_totals ?? {};
+            ['realisasi', 'baa_open', 'so_open'].forEach((component) => {
+                const chip = salesSection.querySelector(`[data-pln-formula-chip="${component}"]`);
+                const valEl = salesSection.querySelector(`[data-pln-formula-val="${component}"]`);
+                const active = isPlnComponentActive(component);
+                if (chip) {
+                    chip.classList.toggle('opacity-45', !active);
+                    chip.classList.toggle('bg-[#F1F9FB]', active);
+                    chip.classList.toggle('text-[#0B4F6C]', active);
+                    chip.classList.toggle('bg-[#F4F8FA]', !active);
+                    chip.classList.toggle('text-[#476775]', !active);
+                }
+                if (valEl) {
+                    const raw = comp[component] ?? '0.00';
+                    valEl.textContent = formatSingkat(raw);
+                    valEl.title = formatRupiah(raw);
+                }
+            });
+
+            const meta = scenarioMeta[plnScenario] ?? scenarioMeta.as_is;
+            const totalEl = salesSection.querySelector('[data-pln-formula-total]');
+            if (totalEl) {
+                const totalRaw = comp[meta.totalKey] ?? data?.totals?.[plnScenario] ?? '0.00';
+                totalEl.textContent = `${meta.label} ${formatSingkat(totalRaw)}`;
+                totalEl.title = formatRupiah(totalRaw);
+            }
+
+            scenarioButtons.forEach((btn) => {
+                const active = btn.dataset.plnScenario === plnScenario;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', String(active));
+            });
+        };
+
+        const renderPlnSalesChart = (data) => {
+            const trend = data?.trend ?? { period: plnFreq, periods: [] };
+            const periods = Array.isArray(trend.periods) ? trend.periods : [];
+            const pipeline = data?.pipeline_open ?? { baa_open: '0.00', so_open: '0.00' };
+            const baaActive = isPlnComponentActive('baa_open');
+            const soActive = isPlnComponentActive('so_open');
+            const pipelineBaa = baaActive ? Number(pipeline.baa_open || 0) : 0;
+            const pipelineSo = soActive ? Number(pipeline.so_open || 0) : 0;
+            const hasPipeline = pipelineBaa !== 0 || pipelineSo !== 0;
+            const hasData = periods.length > 0 || hasPipeline;
+
+            if (chartWrap) {
+                chartWrap.hidden = !hasData;
+            }
+            if (emptyEl) {
+                emptyEl.classList.toggle('hidden', hasData);
+                emptyEl.textContent = plnFreq === 'mingguan'
+                    ? 'Belum ada realisasi mingguan sales PLN pada periode ini.'
+                    : 'Belum ada realisasi bulanan sales PLN pada periode ini.';
+            }
+
+            if (!hasData) {
+                return;
+            }
+
+            const labels = hasPipeline
+                ? [...periods.map((p) => shortMonth(p.label)), 'Pipeline']
+                : periods.map((p) => shortMonth(p.label));
+            const fullLabels = hasPipeline
+                ? [...periods.map((p) => p.label), 'Pipeline Open']
+                : periods.map((p) => p.label);
+            const actualValues = periods.map((p) => Number(p.realisasi || 0) / 1_000_000_000);
+            const barData = hasPipeline ? [...actualValues, 0] : actualValues;
+            const lineData = hasPipeline ? [...actualValues, null] : actualValues;
+            const baaData = hasPipeline ? [...periods.map(() => 0), pipelineBaa / 1_000_000_000] : [];
+            const soData = hasPipeline ? [...periods.map(() => 0), pipelineSo / 1_000_000_000] : [];
+
+            const datasets = [
+                {
+                    type: 'bar',
+                    label: 'As Is (Realisasi)',
+                    data: barData,
+                    backgroundColor: '#0099B8',
+                    borderRadius: { topLeft: 6, topRight: 6 },
+                    borderSkipped: false,
+                    barPercentage: 0.48,
+                    categoryPercentage: 0.72,
+                    stack: 'sales',
+                    order: 2,
+                },
+                {
+                    type: 'line',
+                    label: 'Tren Realisasi',
+                    data: lineData,
+                    borderColor: '#0B5D73',
+                    borderWidth: 1.8,
+                    borderDash: [3, 3],
+                    pointBackgroundColor: '#0B5D73',
+                    pointBorderColor: '#FFFFFF',
+                    pointBorderWidth: 1.5,
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    tension: 0.25,
+                    fill: false,
+                    order: 1,
+                },
+            ];
+
+            if (hasPipeline) {
+                datasets.push(
+                    {
+                        type: 'bar',
+                        label: 'BAA Open · Pipeline',
+                        data: baaData,
+                        backgroundColor: '#0EA5E9',
+                        borderRadius: { topLeft: 6, topRight: 6 },
+                        borderSkipped: false,
+                        barPercentage: 0.48,
+                        categoryPercentage: 0.72,
+                        stack: 'sales',
+                        order: 2,
+                    },
+                    {
+                        type: 'bar',
+                        label: 'SO Open · Pipeline',
+                        data: soData,
+                        backgroundColor: '#F59E0B',
+                        borderRadius: { topLeft: 6, topRight: 6 },
+                        borderSkipped: false,
+                        barPercentage: 0.48,
+                        categoryPercentage: 0.72,
+                        stack: 'sales',
+                        order: 2,
+                    },
+                );
+            }
+
+            const tooltipAfterBody = (items) => {
+                const idx = items[0]?.dataIndex ?? 0;
+                if (hasPipeline && idx === periods.length) {
+                    return [
+                        `BAA Open: ${baaActive ? formatSingkat(pipeline.baa_open) : 'Tidak aktif'}`,
+                        `SO Open: ${soActive ? formatSingkat(pipeline.so_open) : 'Tidak aktif'}`,
+                    ];
+                }
+                const period = periods[idx];
+                if (!period) {
+                    return [];
+                }
+                return [
+                    `As Is (Realisasi): ${formatSingkat(period.realisasi)}`,
+                    `Nominal penuh: ${formatRupiah(period.realisasi)}`,
+                ];
+            };
+
+            if (!plnSalesChart) {
+                plnSalesChart = new Chart(salesCanvas, {
+                    type: 'bar',
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: '#083A4A',
+                                titleColor: '#FFFFFF',
+                                bodyColor: '#E2F3F7',
+                                borderColor: '#13576B',
+                                borderWidth: 1,
+                                padding: 12,
+                                cornerRadius: 10,
+                                callbacks: {
+                                    title: (items) => fullLabels[items[0]?.dataIndex ?? 0] ?? '',
+                                    label: () => '',
+                                    afterBody: tooltipAfterBody,
+                                },
+                            },
+                        },
+                        scales: {
+                            x: {
+                                stacked: true,
+                                grid: { display: false },
+                                border: { display: false },
+                                ticks: { color: '#5B7A88', font: { size: 11, weight: '500' } },
+                            },
+                            y: {
+                                stacked: true,
+                                beginAtZero: true,
+                                border: { display: false },
+                                grid: { color: '#EBF4F7' },
+                                ticks: {
+                                    color: '#6B8896',
+                                    font: { size: 11 },
+                                    callback: (value) => `${value} M`,
+                                },
+                            },
+                        },
+                    },
+                });
+            } else {
+                plnSalesChart.data.labels = labels;
+                plnSalesChart.data.datasets = datasets;
+                plnSalesChart.options.plugins.tooltip.callbacks.title = (items) => fullLabels[items[0]?.dataIndex ?? 0] ?? '';
+                plnSalesChart.options.plugins.tooltip.callbacks.afterBody = tooltipAfterBody;
+                plnSalesChart.update();
+            }
+        };
+
+        const renderPlnTopSales = (data) => {
+            if (!topSalesListEl) {
+                return;
+            }
+
+            const selectedSales = salesSelect?.value ?? '';
+            const rows = data?.top_sales ?? data?.topSales ?? [];
+            const maxOpt = Math.max(0, ...rows.map((r) => Number(r.optimism) || 0));
+            topSalesListEl.replaceChildren();
+
+            const buildRow = (row, rank, isSelected, extraLabel = null) => {
+                const li = document.createElement('li');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.plnTopSalesName = row.nama_sales;
+                btn.setAttribute('aria-pressed', String(isSelected));
+                btn.className = `group flex w-full items-center gap-3 rounded-xl p-2 text-left transition ${isSelected ? 'bg-[#E6F5F9] ring-1 ring-[#0093B2]' : 'hover:bg-[#F1F9FB]'}`;
+
+                const rankBadge = document.createElement('span');
+                const rankStyle = extraLabel
+                    ? 'bg-slate-200 text-slate-700'
+                    : rank <= 2
+                        ? 'bg-[#0A586E] text-white'
+                        : 'bg-[#E5F2F6] text-[#0A586E]';
+                rankBadge.className = `grid size-6 shrink-0 place-items-center rounded-md text-[11px] font-bold ${rankStyle}`;
+                rankBadge.textContent = String(rank);
+
+                const initials = String(row.nama_sales ?? '').trim().split(/\s+/).slice(0, 2)
+                    .map((part) => Array.from(part)[0] ?? '')
+                    .join('')
+                    .toLocaleUpperCase('id-ID') || '—';
+                const avatar = document.createElement('span');
+                avatar.className = 'grid size-8 shrink-0 place-items-center rounded-full bg-[#E3F4F8] text-[11px] font-bold text-[#0A586E]';
+                avatar.setAttribute('aria-hidden', 'true');
+                avatar.textContent = initials;
+
+                const body = document.createElement('span');
+                body.className = 'min-w-0 flex-1';
+
+                const topLine = document.createElement('span');
+                topLine.className = 'flex items-baseline justify-between gap-2';
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'truncate text-xs font-bold text-[#084C61]';
+                nameSpan.textContent = extraLabel ?? row.nama_sales;
+                const optSpan = document.createElement('span');
+                optSpan.className = 'shrink-0 text-xs font-extrabold text-[#084C61] tabular-nums';
+                optSpan.textContent = formatSingkat(row.optimism);
+                optSpan.title = formatRupiah(row.optimism);
+                topLine.append(nameSpan, optSpan);
+
+                const subLine = document.createElement('span');
+                subLine.className = 'mt-0.5 flex items-baseline justify-between gap-2';
+                const segSpan = document.createElement('span');
+                segSpan.className = 'text-[10px] text-[#7B99A7]';
+                segSpan.textContent = 'Segmen PLN';
+                const asIsSpan = document.createElement('span');
+                asIsSpan.className = 'shrink-0 text-[10px] text-[#7B99A7] tabular-nums';
+                asIsSpan.textContent = `As Is ${formatSingkat(row.as_is)}`;
+                asIsSpan.title = formatRupiah(row.as_is);
+                subLine.append(segSpan, asIsSpan);
+
+                const track = document.createElement('span');
+                track.className = 'mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[#E4F1F5]';
+                track.setAttribute('aria-hidden', 'true');
+                const bar = document.createElement('span');
+                bar.className = 'block h-full rounded-full bg-[#0099B8]';
+                const pct = maxOpt > 0 ? Math.min(100, Math.max(0, (Number(row.optimism) / maxOpt) * 100)) : 0;
+                bar.style.width = `${pct.toFixed(2)}%`;
+                track.append(bar);
+
+                body.append(topLine, subLine, track);
+                btn.append(rankBadge, avatar, body);
+                li.append(btn);
+                return li;
+            };
+
+            if (rows.length === 0) {
+                const empty = document.createElement('li');
+                empty.className = 'rounded-xl bg-[#F4FAFC] px-4 py-8 text-center text-xs text-[#647F8C]';
+                empty.textContent = 'Belum ada data sales PLN pada periode ini.';
+                topSalesListEl.append(empty);
+            } else {
+                rows.forEach((row, index) => {
+                    topSalesListEl.append(buildRow(row, index + 1, selectedSales === row.nama_sales));
+                });
+            }
+
+            if (data?.selected_sales_rank) {
+                const sr = data.selected_sales_rank;
+                const sep = document.createElement('li');
+                sep.className = 'border-t border-[#ECF5F8] pt-2';
+                sep.append(buildRow(sr, sr.rank, true, `#${sr.rank} · ${sr.nama_sales}`));
+                topSalesListEl.append(sep);
+            }
+        };
+
+        const renderPlnSalesAll = (data) => {
+            plnSalesData = data;
+            renderPlnFormula(data);
+            renderPlnSalesChart(data);
+            renderPlnTopSales(data);
+        };
+
+        const fetchPlnSales = async () => {
+            const apiUrl = salesSection.dataset.apiUrl;
+            if (!apiUrl) {
+                return;
+            }
+            const reqId = ++plnSalesRequestId;
+            const url = new URL(apiUrl, window.location.origin);
+            url.searchParams.set('tahun', salesSection.dataset.tahun || '');
+            url.searchParams.set('segmen', 'PLN');
+            url.searchParams.set('frekuensi', plnFreq);
+            url.searchParams.set('scenario', plnScenario);
+            if (salesSection.dataset.bulan) {
+                url.searchParams.set('bulan', salesSection.dataset.bulan);
+            }
+            if (salesSection.dataset.minggu) {
+                url.searchParams.set('minggu', salesSection.dataset.minggu);
+            }
+            if (salesSelect?.value) {
+                url.searchParams.set('sales', salesSelect.value);
+            }
+
+            errorEl?.classList.add('hidden');
+            loadingEl?.classList.remove('hidden');
+            salesSection.setAttribute('aria-busy', 'true');
+
+            try {
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                if (!response.ok) {
+                    throw new Error('Data performa sales PLN gagal dimuat.');
+                }
+                const data = await response.json();
+                if (reqId !== plnSalesRequestId) {
+                    return;
+                }
+                window.plnSalesData = data;
+                renderPlnSalesAll(data);
+            } catch (err) {
+                if (reqId === plnSalesRequestId && errorEl) {
+                    errorEl.textContent = err.message;
+                    errorEl.classList.remove('hidden');
+                }
+            } finally {
+                if (reqId === plnSalesRequestId) {
+                    loadingEl?.classList.add('hidden');
+                    salesSection.setAttribute('aria-busy', 'false');
+                }
+            }
+        };
+
+        freqButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const nextFreq = btn.dataset.plnSalesFreq;
+                if (!nextFreq || nextFreq === plnFreq) {
+                    return;
+                }
+                plnFreq = nextFreq;
+                freqButtons.forEach((b) => {
+                    const active = b.dataset.plnSalesFreq === plnFreq;
+                    b.classList.toggle('is-active', active);
+                    b.setAttribute('aria-pressed', String(active));
+                });
+                fetchPlnSales();
+            });
+        });
+
+        scenarioButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const nextScenario = btn.dataset.plnScenario;
+                if (!nextScenario || nextScenario === plnScenario) {
+                    return;
+                }
+                plnScenario = nextScenario;
+                if (plnSalesData) {
+                    renderPlnFormula(plnSalesData);
+                    renderPlnSalesChart(plnSalesData);
+                }
+            });
+        });
+
+        salesSelect?.addEventListener('change', () => {
+            fetchPlnSales();
+        });
+
+        topSalesListEl?.addEventListener('click', (event) => {
+            const btn = event.target.closest('[data-pln-top-sales-name]');
+            if (!btn || !salesSelect) {
+                return;
+            }
+            const name = btn.dataset.plnTopSalesName;
+            salesSelect.value = salesSelect.value === name ? '' : name;
+            fetchPlnSales();
+        });
+
+        if (plnSalesData) {
+            renderPlnSalesAll(plnSalesData);
+        }
+    }
+
+    // 2. PLN Unit Chips, Rekapitulasi Table Search/Pagination, Tabs, and Detail Modal
+    const unitChips = plnSegmentRoot.querySelectorAll('[data-pln-unit-chip]');
+    const tabButtons = plnSegmentRoot.querySelectorAll('[data-pln-tab]');
+    const tabPanels = plnSegmentRoot.querySelectorAll('[data-pln-tab-panel]');
+    const unitRows = Array.from(plnSegmentRoot.querySelectorAll('[data-pln-unit-row]'));
+    const unitSearch = document.getElementById('pln-unit-search');
+    const unitPerPageSelect = document.getElementById('pln-unit-per-page');
+    const unitNoMatch = document.getElementById('pln-unit-no-match');
+    const paginationInfo = document.getElementById('pln-unit-pagination-info');
+    const paginationControls = document.getElementById('pln-unit-pagination-controls');
+    const clearChipBtn = document.getElementById('pln-unit-clear-chip');
+    const activeUnitLabel = plnSegmentRoot.querySelector('[data-pln-active-unit-label]');
+
+    let activeUnitChip = '';
+    let unitPage = 1;
+
+    const switchPlnTab = (targetTab) => {
+        tabButtons.forEach((btn) => {
+            const active = btn.dataset.plnTab === targetTab;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-selected', String(active));
+        });
+        tabPanels.forEach((panel) => {
+            panel.classList.toggle('hidden', panel.dataset.plnTabPanel !== targetTab);
+        });
+    };
+
+    tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => switchPlnTab(btn.dataset.plnTab));
+    });
+
+    const renderUnitTable = () => {
+        if (unitRows.length === 0) {
+            return;
+        }
+        const query = (unitSearch?.value ?? '').trim().toLowerCase();
+        const perPageRaw = unitPerPageSelect?.value ?? '8';
+        const perPage = perPageRaw === 'all' ? unitRows.length : Math.max(1, Number(perPageRaw) || 8);
+
+        const matched = unitRows.filter((row) => {
+            const name = (row.dataset.unitName || '').toLowerCase();
+            if (activeUnitChip && name !== activeUnitChip.toLowerCase()) {
+                return false;
+            }
+            if (query && !name.includes(query)) {
+                return false;
+            }
+            return true;
+        });
+
+        const total = matched.length;
+        const totalPages = Math.max(1, Math.ceil(total / perPage));
+        if (unitPage > totalPages) {
+            unitPage = totalPages;
+        }
+        const start = (unitPage - 1) * perPage;
+        const end = start + perPage;
+
+        unitRows.forEach((row) => row.classList.add('hidden'));
+        matched.slice(start, end).forEach((row) => row.classList.remove('hidden'));
+        unitNoMatch?.classList.toggle('hidden', total > 0);
+
+        if (clearChipBtn && activeUnitLabel) {
+            clearChipBtn.classList.toggle('hidden', !activeUnitChip);
+            activeUnitLabel.textContent = activeUnitChip;
+        }
+
+        if (paginationInfo) {
+            const from = total === 0 ? 0 : start + 1;
+            const to = Math.min(end, total);
+            paginationInfo.replaceChildren();
+            paginationInfo.append('Menampilkan ');
+            const strongRange = document.createElement('strong');
+            strongRange.className = 'text-[#084C61]';
+            strongRange.textContent = `${from}–${to}`;
+            paginationInfo.append(strongRange, ' dari ');
+            const strongTotal = document.createElement('strong');
+            strongTotal.className = 'text-[#084C61]';
+            strongTotal.textContent = String(total);
+            paginationInfo.append(strongTotal, ' data');
+        }
+
+        if (paginationControls) {
+            paginationControls.replaceChildren();
+            const makeBtn = (label, targetPage, disabled, isActive = false) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = `pln-page-btn${isActive ? ' is-active' : ''}`;
+                button.textContent = label;
+                button.disabled = disabled;
+                button.addEventListener('click', () => {
+                    unitPage = targetPage;
+                    renderUnitTable();
+                });
+                return button;
+            };
+            paginationControls.append(makeBtn('‹', unitPage - 1, unitPage <= 1));
+            for (let p = 1; p <= totalPages; p += 1) {
+                paginationControls.append(makeBtn(String(p), p, false, p === unitPage));
+            }
+            paginationControls.append(makeBtn('›', unitPage + 1, unitPage >= totalPages));
+        }
+    };
+
+    const setActiveUnitChip = (unitName, scrollToTable = false) => {
+        activeUnitChip = unitName;
+        unitPage = 1;
+        unitChips.forEach((chip) => {
+            const active = (chip.dataset.plnUnitChip || '') === activeUnitChip;
+            chip.classList.toggle('is-active', active);
+            chip.setAttribute('aria-pressed', String(active));
+        });
+        if (activeUnitChip) {
+            switchPlnTab('units');
+        }
+        renderUnitTable();
+        if (scrollToTable && activeUnitChip) {
+            document.getElementById('pln-recap-section')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    };
+
+    unitChips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+            const val = chip.dataset.plnUnitChip || '';
+            const nextVal = val && val === activeUnitChip ? '' : val;
+            setActiveUnitChip(nextVal, Boolean(nextVal));
+        });
+    });
+
+    clearChipBtn?.addEventListener('click', () => setActiveUnitChip('', false));
+    unitSearch?.addEventListener('input', () => {
+        unitPage = 1;
+        renderUnitTable();
+    });
+    unitPerPageSelect?.addEventListener('change', () => {
+        unitPage = 1;
+        renderUnitTable();
+    });
+    renderUnitTable();
+
+    // 3. Unit Detail Modal
+    const modal = document.getElementById('pln-unit-modal');
+    if (modal) {
+        const titleEl = document.getElementById('pln-unit-modal-title');
+        const shortEl = document.getElementById('pln-modal-amount-short');
+        const fullEl = document.getElementById('pln-modal-amount-full');
+        const custEl = document.getElementById('pln-modal-customers');
+        const shareEl = document.getElementById('pln-modal-share');
+        const trxEl = document.getElementById('pln-modal-transactions');
+
+        const closeModal = () => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        plnSegmentRoot.addEventListener('click', (event) => {
+            const detailBtn = event.target.closest('[data-pln-unit-detail]');
+            if (!detailBtn) {
+                return;
+            }
+            const row = detailBtn.closest('[data-pln-unit-row]');
+            if (!row) {
+                return;
+            }
+            if (titleEl) titleEl.textContent = row.dataset.unitName || '—';
+            if (shortEl) shortEl.textContent = row.dataset.unitAmountShort || '—';
+            if (fullEl) fullEl.textContent = row.dataset.unitAmountFull || '—';
+            if (custEl) custEl.textContent = Number(row.dataset.unitCustomers || 0).toLocaleString('id-ID');
+            if (shareEl) shareEl.textContent = row.dataset.unitShare || '0,0%';
+            if (trxEl) trxEl.textContent = `${Number(row.dataset.unitTransactions || 0).toLocaleString('id-ID')} transaksi`;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+
+        modal.querySelectorAll('[data-pln-modal-close]').forEach((el) => {
+            el.addEventListener('click', closeModal);
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
+                closeModal();
+            }
+        });
+    }
+}
+
