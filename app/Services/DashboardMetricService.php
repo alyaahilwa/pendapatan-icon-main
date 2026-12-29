@@ -182,11 +182,17 @@ class DashboardMetricService
                 : '0.00',
         ];
 
+        $hasAnnualPublicTarget = RevenueTarget::query()
+            ->where('tahun', $year)
+            ->where('frekuensi', 'tahunan')
+            ->where('segmen', 'PUBLIK')
+            ->exists();
+
         return [
             'year' => $year,
             'summary_cards' => [
                 'target_gabungan' => (string) $totalMetrics['target'],
-                'target_publik' => (string) $metrics['PUBLIK']['target'],
+                'target_publik' => $hasAnnualPublicTarget ? (string) $metrics['PUBLIK']['target'] : null,
                 'target_pln' => (string) $metrics['PLN']['target'],
                 'as_is' => (string) $totalMetrics['as_is'],
                 'prognosis' => (string) $totalMetrics['prognosa'],
@@ -197,6 +203,10 @@ class DashboardMetricService
             'segments' => $segments,
             'total' => $total,
             'monthly_summary' => $this->monthlySummary($year),
+            'segment_monthly_summaries' => [
+                'PUBLIK' => $this->monthlySummary($year, 'PUBLIK'),
+                'PLN' => $this->monthlySummary($year, 'PLN'),
+            ],
         ];
     }
 

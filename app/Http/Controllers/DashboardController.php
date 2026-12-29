@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\DashboardMetricService;
 use App\Services\PublicPotentialService;
 use App\Services\SalesPerformanceService;
+use App\Support\CanonicalSales;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -54,7 +55,7 @@ class DashboardController extends Controller
                 'sales' => null,
                 'scenario' => 'as_is',
             ]),
-            'salesOptions' => config('excel_mapping.canonical_sales', []),
+            'salesOptions' => CanonicalSales::all(),
             'salesDataUrl' => route('sales.data'),
         ]);
     }
@@ -63,6 +64,7 @@ class DashboardController extends Controller
         Request $request,
         DashboardMetricService $metrics,
         PublicPotentialService $potentials,
+        SalesPerformanceService $sales,
         string $segment,
     ): View {
         abort_unless(in_array($segment, ['PLN', 'PUBLIK'], true), 404);
@@ -83,6 +85,17 @@ class DashboardController extends Controller
             'monthlySummary' => $metrics->monthlySummary($filters['tahun'], $segment),
             'cutoff' => $metrics->cutoffInfo($filters['tahun'], $segment),
             'coBreakdown' => $segment === 'PUBLIK' ? $metrics->publicCoBreakdown((int) $filters['tahun'] + 1) : null,
+            'salesPerformance' => $sales->performance([
+                'tahun' => $filters['tahun'],
+                'bulan' => $filters['bulan'],
+                'minggu' => $filters['minggu'],
+                'frekuensi' => $filters['frekuensi'] === 'mingguan' ? 'mingguan' : 'bulanan',
+                'segmen' => $segment,
+                'sales' => null,
+                'scenario' => 'as_is',
+            ]),
+            'salesOptions' => CanonicalSales::all(),
+            'salesDataUrl' => route('sales.data'),
         ]);
     }
 

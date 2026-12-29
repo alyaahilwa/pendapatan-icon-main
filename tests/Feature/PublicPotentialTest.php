@@ -110,13 +110,12 @@ class PublicPotentialTest extends TestCase
             ->assertJsonPath('data.3.priority', 'Low');
     }
 
-    public function test_endpoint_requires_authentication_and_rejects_unapproved_sort_columns(): void
+    public function test_endpoint_allows_guest_viewer_and_rejects_unapproved_sort_columns(): void
     {
         $this->getJson('/api/segmen/publik/potentials')
-            ->assertUnauthorized();
+            ->assertOk();
 
-        $this->actingAs(User::factory()->create(['role' => 'pimpinan']))
-            ->getJson('/api/segmen/publik/potentials?sort_by=users.password')
+        $this->getJson('/api/segmen/publik/potentials?sort_by=users.password')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('sort_by');
     }

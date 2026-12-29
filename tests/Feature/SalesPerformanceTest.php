@@ -189,12 +189,11 @@ class SalesPerformanceTest extends TestCase
         $this->assertSame($expectedTopSales, $selectedAsIsResponse->json('top_sales'));
     }
 
-    public function test_sales_endpoint_requires_authentication_and_valid_filters(): void
+    public function test_sales_endpoint_allows_guest_viewer_and_validates_filters(): void
     {
-        $this->getJson('/api/sales-performance')->assertUnauthorized();
+        $this->getJson('/api/sales-performance')->assertOk();
 
-        $this->actingAs(User::factory()->create(['role' => 'pimpinan']))
-            ->getJson('/api/sales-performance?segmen=INVALID&scenario=broken')
+        $this->getJson('/api/sales-performance?segmen=INVALID&scenario=broken')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['segmen', 'scenario']);
     }

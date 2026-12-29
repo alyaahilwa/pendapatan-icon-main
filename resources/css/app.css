@@ -5,55 +5,235 @@
 @source '../views/**/*.blade.php';
 @source '../js/**/*.js';
 
+/* =========================================================================
+   Design tokens — PLN Icon Plus SBU Regional Sumbagsel (Figma Redesign)
+   ========================================================================= */
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
-    --color-pln-navy: #003a70;
-    --color-pln-blue: #005eb8;
-    --color-pln-cyan: #00aeef;
-    --color-pln-ice: #f4f8fc;
-    --color-pln-border: #d0e1f9;
+    --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+    /* Palet korporat: Cyan #00A2B9 (grafis, tombol, aksen) + Deep Teal #035B71 (header, teks utama) */
+    --color-brand: #00a2b9;
+    --color-brand-600: #0091a6;
+    --color-brand-700: #035b71;
+    --color-brand-900: #023e4e;
+    --color-soft: #c4eaf0;
+    --color-ice: #e6f6f8;
+    --color-ink: #035b71;
+    --color-muted: #4a7482;
+    --color-line: #d8eef2;
+
+    --shadow-card: 0 1px 2px rgba(3, 91, 113, 0.05), 0 6px 24px -12px rgba(3, 91, 113, 0.2);
+    --shadow-pop: 0 18px 48px -16px rgba(3, 91, 113, 0.32);
+}
+
+@layer base {
+    html {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+        background: var(--color-ice);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+        font-feature-settings: 'cv11', 'ss01';
+    }
+
+    h1, h2, h3, h4 {
+        font-family: var(--font-display);
+        letter-spacing: -0.01em;
+    }
+
+    :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
 }
 
 @layer components {
-    .nav-link {
-        @apply whitespace-nowrap rounded-xl px-4 py-3 text-sm font-medium text-[#475569] transition hover:bg-[#F4F8FC] hover:text-[#003A70] lg:w-full;
+    .num,
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+        font-feature-settings: 'tnum';
     }
 
-    .nav-link-active {
-        @apply bg-[#EBF3FC] font-semibold text-[#003A70];
-    }
-
+    .card,
     .panel {
-        @apply rounded-xl border border-[#D0E1F9] bg-white p-5 shadow-[0_1px_3px_rgba(0,58,112,0.04)] sm:p-6;
+        @apply rounded-2xl border border-line bg-white;
+        box-shadow: var(--shadow-card);
     }
 
+    .card-header {
+        @apply flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4;
+    }
+
+    .card-title {
+        @apply font-display text-[15px] font-bold text-ink;
+    }
+
+    .card-sub {
+        @apply mt-0.5 text-xs text-muted;
+    }
+
+    .btn {
+        @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .btn-sm {
+        @apply h-8 rounded-lg px-3 text-xs;
+    }
+
+    .btn-primary {
+        @apply bg-brand text-white shadow-[0_6px_16px_-8px_rgba(0,162,185,0.9)] hover:bg-brand-600 active:bg-brand-700;
+    }
+
+    .btn-outline {
+        @apply border border-soft bg-white text-brand-700 hover:border-brand/40 hover:bg-ice;
+    }
+
+    .btn-ghost {
+        @apply text-muted hover:bg-ice hover:text-ink;
+    }
+
+    .btn-danger {
+        @apply bg-rose-600 text-white hover:bg-rose-700;
+    }
+
+    .field-label {
+        @apply mb-1.5 block text-xs font-semibold text-ink;
+    }
+
+    .input {
+        @apply h-10 w-full rounded-xl border border-soft bg-white px-3 text-sm text-ink placeholder:text-slate-400 transition-colors hover:border-brand/40 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15;
+    }
+
+    .select,
     .filter-select {
-        @apply mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#1B7F79] focus:ring-2 focus:ring-[#1B7F79]/15;
+        @apply h-10 w-full cursor-pointer appearance-none rounded-xl border border-soft bg-white bg-no-repeat pl-3 pr-9 text-sm text-ink transition-colors hover:border-brand/40 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234a7482' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-position: right 0.7rem center;
     }
 
+    .input-error {
+        @apply border-rose-400 focus:border-rose-500 focus:ring-rose-500/15;
+    }
+
+    .badge {
+        @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold;
+    }
+
+    .badge-brand {
+        @apply bg-soft text-brand-700;
+    }
+
+    .badge-success {
+        @apply bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200;
+    }
+
+    .badge-danger {
+        @apply bg-rose-50 text-rose-700 ring-1 ring-rose-200;
+    }
+
+    .badge-warning {
+        @apply bg-amber-50 text-amber-700 ring-1 ring-amber-200;
+    }
+
+    .badge-neutral {
+        @apply bg-slate-100 text-slate-600;
+    }
+
+    /* Label tegas untuk membedakan angka riil vs proyeksi */
+    .tag-real {
+        @apply inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white;
+    }
+
+    .tag-proj {
+        @apply inline-flex items-center gap-1 rounded-md border border-dashed border-amber-500 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700;
+    }
+
+    .tag-asis {
+        @apply inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white;
+    }
+
+    .tag-pipeline {
+        @apply inline-flex items-center gap-1 rounded-md border border-dashed border-sky-500 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-700;
+    }
+
+    .tag-est {
+        @apply inline-flex items-center gap-1 rounded-md border border-dashed border-teal-500 bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700;
+    }
+
+    .nav-link {
+        @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-soft/60 hover:text-brand-700;
+    }
+
+    .nav-link.is-active,
+    .nav-link-active {
+        @apply bg-brand-700 text-white shadow-[0_8px_20px_-10px_rgba(3,91,113,0.95)] hover:bg-brand-700 hover:text-white;
+    }
+
+    .seg {
+        @apply inline-flex rounded-xl bg-ice p-1;
+    }
+
+    .seg-btn {
+        @apply rounded-lg px-3 py-1.5 text-xs font-semibold text-muted transition-colors hover:text-brand-700;
+    }
+
+    .seg-btn.is-active {
+        @apply bg-white text-brand-700 shadow-sm ring-1 ring-soft;
+    }
+
+    .table-base,
     .data-table {
-        @apply w-full min-w-[620px] border-collapse text-left text-sm;
+        @apply w-full border-collapse text-left text-sm;
     }
 
-    .data-table thead {
-        @apply border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500;
+    .table-base thead th,
+    .data-table thead th {
+        @apply whitespace-nowrap border-b border-line bg-ice/60 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted;
     }
 
-    .data-table th {
-        @apply px-4 py-3 font-semibold;
+    .table-base tbody td,
+    .data-table tbody td {
+        @apply border-b border-line/70 px-4 py-3 text-ink;
     }
 
-    .data-table td {
-        @apply border-b border-slate-100 px-4 py-3.5 text-slate-600;
+    .table-base tbody tr,
+    .data-table tbody tr {
+        @apply transition-colors hover:bg-ice/50;
     }
 
+    .table-base tbody tr:last-child td,
     .data-table tbody tr:last-child td {
         @apply border-b-0;
     }
 
+    .table-base tfoot td,
     .data-table tfoot td {
-        @apply border-b-0 px-4 py-3.5;
+        @apply border-t border-line bg-ice/60 px-4 py-3 text-xs font-semibold text-ink;
+    }
+
+    .dropdown-menu {
+        @apply absolute right-0 z-40 mt-2 min-w-52 origin-top-right rounded-xl border border-line bg-white p-1.5;
+        box-shadow: var(--shadow-pop);
+    }
+
+    .dropdown-item {
+        @apply flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-ink transition-colors hover:bg-ice;
     }
 
     .chart-wrap {
@@ -64,80 +244,152 @@
         @apply h-64;
     }
 
-    .executive-card {
-        @apply rounded-xl border border-[#D0E1F9] bg-white shadow-[0_1px_3px_rgba(0,58,112,0.04)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(0,58,112,0.08)];
+    .pp-priority-card {
+        @apply rounded-2xl border border-line bg-white p-4 text-left transition-all hover:border-brand/50 hover:shadow-sm;
     }
 
-    .tabular-nums {
-        font-variant-numeric: tabular-nums;
+    .pp-priority-card.is-active {
+        @apply border-brand-700 bg-ice/60 ring-2 ring-brand/25;
     }
 
-    .gauge-arc {
-        transition: stroke-dasharray 900ms cubic-bezier(0.22, 1, 0.36, 1);
+    .pp-page-btn {
+        @apply inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-soft bg-white px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-ice disabled:cursor-not-allowed disabled:opacity-45;
     }
 
-    .progress-tooltip {
-        opacity: 0;
+    .pp-page-btn.is-active {
+        @apply border-brand-700 bg-brand-700 text-white hover:bg-brand-700;
+    }
+
+    .pp-page-btn.is-ellipsis {
+        @apply border-transparent bg-transparent text-muted;
+    }
+
+    /* =====================================================================
+       Viewer / Pimpinan Corporate Top-Navbar & Hero (plniconplus.co.id style)
+       ===================================================================== */
+    .viewer-body {
+        background: linear-gradient(115deg, #e7f3fc 0%, #e6f6f8 52%, #e6f7ee 100%);
+    }
+
+    .viewer-hero {
+        position: relative;
+        background-color: #0058a3;
+        background-image:
+            linear-gradient(
+                100deg,
+                rgba(0, 48, 118, 0.62) 0%,
+                rgba(0, 88, 160, 0.34) 44%,
+                rgba(0, 128, 150, 0.1) 76%,
+                rgba(20, 154, 102, 0.12) 100%
+            ),
+            url('/img/hero-pln-iconplus.jpg');
+        background-size: cover;
+        background-position: center 45%;
+    }
+
+    .viewer-hero::after {
+        content: '';
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: 44px;
+        background: linear-gradient(180deg, rgba(231, 243, 252, 0) 0%, rgba(230, 246, 248, 0.92) 78%, rgba(230, 246, 248, 1) 100%);
         pointer-events: none;
-        transform: translate(-50%, 6px);
-        transition: opacity 150ms ease, transform 150ms ease;
     }
 
-    .progress-group:hover .progress-tooltip,
-    .progress-group:focus-within .progress-tooltip {
+    .viewer-navbar {
+        @apply rounded-[20px] border border-white/80 bg-white/90 backdrop-blur-md transition-shadow;
+        box-shadow: 0 10px 34px -10px rgba(3, 58, 112, 0.22), 0 1px 2px rgba(3, 58, 112, 0.08);
+    }
+
+    .viewer-nav-link {
+        @apply inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-[13.5px] font-medium text-[#0A3D6B] transition-colors hover:bg-[#E6F6F8] hover:text-[#035B71];
+    }
+
+    .viewer-nav-link.is-active {
+        @apply bg-[#E6F6F8] font-semibold text-[#035B71] ring-1 ring-[#C4EAF0];
+    }
+
+    .btn-pln-gradient {
+        @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110 active:scale-[0.99];
+        background: linear-gradient(95deg, #0a4d9c 0%, #007ca8 52%, #1fa855 100%);
+        box-shadow: 0 8px 22px -6px rgba(0, 92, 152, 0.55);
+    }
+}
+
+@keyframes fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
         opacity: 1;
-        transform: translate(-50%, 0);
+        transform: translateY(0);
+    }
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@layer utilities {
+    .animate-fade-up {
+        animation: fade-up 0.32s ease-out both;
     }
 
-    @media (prefers-reduced-motion: reduce) {
-        .gauge-arc,
-        .progress-tooltip {
-            transition: none;
-        }
+    .animate-spin-slow {
+        animation: spin 0.9s linear infinite;
     }
 
-    @media print {
-        body {
-            background: white !important;
-            color: black !important;
-        }
+    .scrollbar-thin {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-soft) transparent;
+    }
+}
 
-        aside,
-        main > header,
-        .print-hidden {
-            display: none !important;
-        }
+/* Cetak / Export PDF: sembunyikan navigasi dan filter */
+@media print {
+    [data-print-hide],
+    .print-hidden,
+    aside,
+    header[data-print-hide] {
+        display: none !important;
+    }
 
-        main {
-            margin: 0 !important;
-        }
+    body {
+        background: #fff !important;
+        color: #035b71 !important;
+    }
 
-        main > div {
-            max-width: none !important;
-            padding: 0 !important;
-        }
+    .card,
+    .panel {
+        box-shadow: none !important;
+        break-inside: avoid;
+    }
 
-        .panel {
-            border: 0 !important;
-            box-shadow: none !important;
-            padding: 0 !important;
-        }
+    #app-main {
+        padding-left: 0 !important;
+        margin-top: 0 !important;
+    }
 
-        .overflow-x-auto {
-            overflow: visible !important;
-        }
+    .overflow-x-auto {
+        overflow: visible !important;
+    }
 
-        .data-table {
-            min-width: 0 !important;
-            font-size: 9pt;
-        }
+    .table-base,
+    .data-table {
+        font-size: 9pt;
+    }
 
-        .data-table thead {
-            display: table-header-group;
-        }
+    .table-base thead,
+    .data-table thead {
+        display: table-header-group;
+    }
 
-        .data-table tr {
-            break-inside: avoid;
-        }
+    .table-base tr,
+    .data-table tr {
+        break-inside: avoid;
     }
 }
