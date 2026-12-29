@@ -1,43 +1,53 @@
 import Chart from 'chart.js/auto';
+import {
+    COLORS,
+    TOOLTIP_BASE,
+    createMonthlyRevenueChart,
+    formatPersen,
+    formatRupiah,
+    formatSingkat,
+} from './charts';
+import { initPublicPotentials } from './public-potentials';
+import { escapeHtml, initDropdowns, openModal, toast } from './ui';
 
-const currency = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 2,
-});
+initDropdowns();
 
-function formatCurrency(value) {
-    const [whole, fraction = '00'] = String(value).split('.');
-    const formattedWhole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    return `Rp ${formattedWhole},${fraction.padEnd(2, '0').slice(0, 2)}`;
+/* =========================================================================
+   Flash Toast Notification dari Laravel Session
+   ========================================================================= */
+if (window.flashToast?.message) {
+    toast(window.flashToast.message, window.flashToast.type || 'success');
 }
 
+/* =========================================================================
+   Print / Export PDF Buttons
+   ========================================================================= */
 document.querySelectorAll('[data-print-report]').forEach((button) => {
-    button.addEventListener('click', () => window.print());
+    button.addEventListener('click', () => {
+        toast('Menyiapkan laporan PDF — pilih "Simpan sebagai PDF" pada dialog cetak.', 'info');
+        setTimeout(() => window.print(), 250);
+    });
 });
 
+/* =========================================================================
+   Responsive Sidebar Toggle (Admin) & Mobile Navbar Menu (Pimpinan/Pelihat)
+   ========================================================================= */
 const sidebar = document.getElementById('primary-sidebar');
 const sidebarToggle = document.getElementById('sidebar-toggle');
-const sidebarClose = document.getElementById('sidebar-close');
+const sidebarCloseButtons = document.querySelectorAll('[data-sidebar-close]');
 const sidebarOverlay = document.getElementById('sidebar-overlay');
+const viewerMobileMenu = document.getElementById('viewer-mobile-menu');
 
-if (sidebar && sidebarToggle && sidebarClose && sidebarOverlay) {
+if (sidebar && sidebarToggle && sidebarOverlay) {
     const setSidebarOpen = (isOpen) => {
         sidebar.classList.toggle('-translate-x-full', !isOpen);
         sidebar.classList.toggle('translate-x-0', isOpen);
         sidebarOverlay.classList.toggle('hidden', !isOpen);
         sidebarToggle.setAttribute('aria-expanded', String(isOpen));
-
-        if (isOpen) {
-            sidebarClose.focus();
-        } else {
-            sidebarToggle.focus();
-        }
     };
 
     sidebarToggle.addEventListener('click', () => setSidebarOpen(true));
-    sidebarClose.addEventListener('click', () => setSidebarOpen(false));
-    sidebarOverlay.addEventListener('click', () => setSidebarOpen(false));
+    sidebarCloseButtons.forEach((button) => button.addEventListener('click', () => setSidebarOpen(false)));
     sidebar.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => {
             if (window.matchMedia('(max-width: 1023px)').matches) {
@@ -50,8 +60,53 @@ if (sidebar && sidebarToggle && sidebarClose && sidebarOverlay) {
             setSidebarOpen(false);
         }
     });
+} else if (viewerMobileMenu && sidebarToggle) {
+    const setMenuOpen = (isOpen) => {
+        viewerMobileMenu.classList.toggle('hidden', !isOpen);
+        sidebarToggle.setAttribute('aria-expanded', String(isOpen));
+    };
+
+    sidebarToggle.addEventListener('click', () => {
+        const isOpen = sidebarToggle.getAttribute('aria-expanded') === 'true';
+        setMenuOpen(!isOpen);
+    });
+    viewerMobileMenu.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', () => setMenuOpen(false));
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && sidebarToggle.getAttribute('aria-expanded') === 'true') {
+            setMenuOpen(false);
+        }
+    });
 }
 
+document.querySelectorAll('[data-scroll-to]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const target = document.querySelector(button.dataset.scrollTo);
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+});
+
+/* =========================================================================
+   Login Password Visibility Toggle
+   ========================================================================= */
+document.querySelectorAll('[data-toggle-pw]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const input = button.closest('div')?.querySelector('input');
+        if (!input) {
+            return;
+        }
+        const willShow = input.type === 'password';
+        input.type = willShow ? 'text' : 'password';
+        button.setAttribute('aria-label', willShow ? 'Sembunyikan password' : 'Tampilkan password');
+        button.querySelector('[data-icon-eye]')?.classList.toggle('hidden', willShow);
+        button.querySelector('[data-icon-eye-off]')?.classList.toggle('hidden', !willShow);
+    });
+});
+
+/* =========================================================================
+   Sales Table Search, Sort & Modal Detail Kinerja Sales (/sales)
+   ========================================================================= */
 const salesTable = document.querySelector('[data-sales-table]');
 if (salesTable) {
     const searchInput = document.getElementById('sales-table-search');
@@ -74,17 +129,23 @@ if (salesTable) {
 
             return sortDirection === 'asc' ? comparison : -comparison;
         });
+
         const visibleRows = sortedRows.filter((row) => row.textContent.toLocaleLowerCase('id-ID').includes(searchTerm));
 
         sortedRows.forEach((row) => {
             row.hidden = !visibleRows.includes(row);
             tableBody.append(row);
         });
-        tableBody.append(emptyState);
-        emptyState.hidden = visibleRows.length > 0;
-        emptyState.querySelector('td').textContent = searchTerm
-            ? 'Tidak ada sales yang cocok dengan pencarian.'
-            : 'Belum ada data pada filter ini.';
+        if (emptyState) {
+            tableBody.append(emptyState);
+            emptyState.hidden = visibleRows.length > 0;
+            const emptyCell = emptyState.querySelector('td');
+            if (emptyCell) {
+                emptyCell.textContent = searchTerm
+                    ? 'Tidak ada sales yang cocok dengan pencarian.'
+                    : 'Belum ada data pada filter ini.';
+            }
+        }
 
         if (countLabel) {
             countLabel.textContent = `${visibleRows.length} dari ${salesRows.length} sales ditampilkan`;
@@ -92,13 +153,14 @@ if (salesTable) {
 
         sortButtons.forEach((button) => {
             const isActive = button.dataset.salesSort === sortKey;
-            button.closest('th').setAttribute(
+            button.closest('th')?.setAttribute(
                 'aria-sort',
                 isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none',
             );
-            button.querySelector('[data-sort-indicator]').textContent = isActive
-                ? (sortDirection === 'asc' ? '↑' : '↓')
-                : '↕';
+            const indicator = button.querySelector('[data-sort-indicator]');
+            if (indicator) {
+                indicator.textContent = isActive ? (sortDirection === 'asc' ? '↑' : '↓') : '↕';
+            }
         });
     };
 
@@ -111,132 +173,159 @@ if (salesTable) {
                 sortKey = button.dataset.salesSort;
                 sortDirection = sortKey === 'name' ? 'asc' : 'desc';
             }
-
             updateSalesTable();
         });
     });
+
+    salesTable.addEventListener('click', (event) => {
+        const trigger = event.target instanceof Element ? event.target.closest('[data-sales-detail]') : null;
+        if (!trigger) {
+            return;
+        }
+        let row;
+        try {
+            row = JSON.parse(trigger.dataset.salesDetail || '{}');
+        } catch {
+            return;
+        }
+
+        const optTotal = Number(row.optimism) || 0;
+        const share = (val) => (optTotal > 0 ? Math.min(100, Math.max(0, (Number(val) / optTotal) * 100)) : 0);
+        const initials = String(row.nama_sales || '')
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => (p[0] || '').toUpperCase())
+            .join('') || 'S';
+
+        const parts = [
+            { label: 'As Is (Realisasi)', value: row.realisasi, cls: 'bg-brand' },
+            { label: 'BAA Open', value: row.baa_open, cls: 'bg-[#4DBFD0]' },
+            { label: 'SO Open', value: row.so_open, cls: 'bg-[#A6E0E9]' },
+        ];
+
+        const box = (label, value, formula, strong = false) => `
+            <div class="rounded-xl border ${strong ? 'border-brand-700 bg-brand-700 text-white' : 'border-line bg-ice/50'} p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wider ${strong ? 'text-white/80' : 'text-muted'}">${label}</p>
+                <p class="num mt-1 text-base font-bold">${formatRupiah(value)}</p>
+                <p class="mt-0.5 text-[11px] ${strong ? 'text-white/80' : 'text-muted'}">${formula}</p>
+            </div>`;
+
+        openModal({
+            title: 'Detail Kinerja Sales',
+            subtitle: `Peringkat #${row.peringkat ?? '—'} · Kontribusi ${formatPersen(row.kontribusi ?? 0)}`,
+            size: 'lg',
+            body: `
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="grid size-14 shrink-0 place-items-center rounded-2xl bg-soft text-lg font-bold text-brand-700">${escapeHtml(initials)}</span>
+                    <div class="min-w-0 flex-1">
+                        <p class="font-display text-lg font-bold text-ink">${escapeHtml(row.nama_sales)}</p>
+                        <p class="mt-1 text-xs text-muted">Recurring terpisah: <b class="num text-ink">${formatRupiah(row.recurring)}</b></p>
+                    </div>
+                </div>
+                <div class="mt-5 grid gap-3 sm:grid-cols-3">
+                    ${box('As Is', row.as_is, 'Realisasi tercatat')}
+                    ${box('Most Likely', row.most_likely, 'As Is + BAA Open')}
+                    ${box('Optimism', row.optimism, 'Most Likely + SO Open', true)}
+                </div>
+                <div class="mt-6">
+                    <p class="text-xs font-semibold text-ink">Komposisi Nilai Optimism</p>
+                    <div class="mt-2 flex h-3 overflow-hidden rounded-full bg-ice">
+                        ${parts.map((p) => `<div class="${p.cls}" style="width:${share(p.value)}%"></div>`).join('')}
+                    </div>
+                    <ul class="mt-3 grid gap-2 sm:grid-cols-3">
+                        ${parts.map((p) => `
+                            <li class="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-xs">
+                                <span class="flex items-center gap-2 text-muted"><span class="size-2.5 rounded-sm ${p.cls}"></span>${p.label}</span>
+                                <span class="num font-semibold text-ink">${formatPersen(share(p.value))}</span>
+                            </li>`).join('')}
+                    </ul>
+                </div>`,
+            footer: '<button type="button" class="btn btn-primary" data-modal-close>Tutup</button>',
+        });
+    });
+
     updateSalesTable();
 }
 
-const dashboardCharts = {};
-
-function renderTimeSeries(data) {
-    const canvas = document.getElementById('timeSeriesChart');
-
-    if (!canvas || !data) {
-        return;
-    }
-
-    dashboardCharts.timeSeries = new Chart(canvas, {
-        type: 'line',
-        data: {
-            labels: data.labels,
-            datasets: data.datasets.map((dataset) => ({
-                ...dataset,
-                borderColor: '#0F4C5C',
-                backgroundColor: '#1B7F79',
-                borderWidth: 2,
-                fill: false,
-                tension: 0.3,
-            })),
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
-                tooltip: {
-                    callbacks: {
-                        label: (context) => `${context.dataset.label}: ${currency.format(context.raw * 1_000_000_000)}`,
+/* =========================================================================
+   Classic Filtered Dashboard Charts (dashboard/index.blade.php)
+   ========================================================================= */
+const classicCharts = {};
+if (window.dashboardCharts) {
+    const tsCanvas = document.getElementById('timeSeriesChart');
+    if (tsCanvas && window.dashboardCharts.series) {
+        classicCharts.timeSeries = new Chart(tsCanvas, {
+            type: 'line',
+            data: {
+                labels: window.dashboardCharts.series.labels,
+                datasets: window.dashboardCharts.series.datasets.map((dataset) => ({
+                    ...dataset,
+                    borderColor: COLORS.brand,
+                    backgroundColor: COLORS.brand,
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.3,
+                })),
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                    tooltip: {
+                        ...TOOLTIP_BASE,
+                        callbacks: {
+                            label: (context) => ` ${context.dataset.label}: ${formatSingkat(Number(context.raw) * 1_000_000_000)}`,
+                        },
                     },
                 },
+                scales: {
+                    x: { grid: { display: false }, border: { display: false } },
+                    y: { beginAtZero: true, grid: { color: COLORS.grid }, border: { display: false }, ticks: { callback: (v) => `${v} M` } },
+                },
             },
-            scales: {
-                x: { grid: { display: false } },
-                y: { beginAtZero: true, ticks: { callback: (value) => `${value} M` }, grid: { color: '#edf2f2' } },
-            },
-        },
-    });
-}
-
-function renderSales(data) {
-    const canvas = document.getElementById('salesChart');
-
-    if (!canvas || !data) {
-        return;
+        });
     }
 
-    dashboardCharts.sales = new Chart(canvas, {
-        type: 'bar',
-        data: {
-            labels: data.labels,
-            datasets: [{
-                label: 'Prognosis (Rp Miliar)',
-                data: data.data,
-                backgroundColor: '#1B7F79',
-                borderRadius: 8,
-            }],
-        },
-        options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: { label: (context) => currency.format(context.raw * 1_000_000_000) } },
+    const salesCanvas = document.getElementById('salesChart');
+    if (salesCanvas && window.dashboardCharts.sales) {
+        classicCharts.sales = new Chart(salesCanvas, {
+            type: 'bar',
+            data: {
+                labels: window.dashboardCharts.sales.labels,
+                datasets: [{
+                    label: 'Prognosis (Rp Miliar)',
+                    data: window.dashboardCharts.sales.data,
+                    backgroundColor: COLORS.brand,
+                    borderRadius: 6,
+                }],
             },
-            scales: {
-                x: { ticks: { callback: (value) => `${value} M` }, grid: { color: '#edf2f2' } },
-                y: { grid: { display: false } },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        ...TOOLTIP_BASE,
+                        callbacks: {
+                            label: (context) => ` ${formatSingkat(Number(context.raw) * 1_000_000_000)}`,
+                        },
+                    },
+                },
+                scales: {
+                    x: { grid: { color: COLORS.grid }, border: { display: false }, ticks: { callback: (v) => `${v} M` } },
+                    y: { grid: { display: false }, border: { display: false } },
+                },
             },
-        },
-    });
-}
-
-function updateChart(chart, data) {
-    if (!chart || !data) {
-        return;
+        });
     }
-
-    chart.data.labels = data.labels;
-    if (chart === dashboardCharts.timeSeries) {
-        chart.data.datasets = data.datasets.map((dataset) => ({
-            ...dataset,
-            borderColor: '#0F4C5C',
-            backgroundColor: '#1B7F79',
-            borderWidth: 2,
-            fill: false,
-            tension: 0.3,
-        }));
-    } else {
-        chart.data.datasets[0].data = data.data;
-    }
-    chart.update();
 }
 
-function updateMetrics(summary) {
-    const values = {
-        'PLN.realisasi': summary.metrics.PLN.realisasi,
-        'PUBLIK.realisasi': summary.metrics.PUBLIK.realisasi,
-        'TOTAL.realisasi': summary.totalRow.realisasi,
-        'TOTAL.target': summary.totalRow.target,
-        'TOTAL.prognosa': summary.totalRow.prognosa,
-        'TOTAL.potensi_publik': summary.totalRow.potensi_publik,
-    };
-
-    Object.entries(values).forEach(([key, value]) => {
-        const element = document.querySelector(`[data-metric="${key}"]`);
-        if (element) {
-            element.textContent = formatCurrency(value);
-        }
-    });
-}
-
-if (window.dashboardCharts) {
-    renderTimeSeries(window.dashboardCharts.series);
-    renderSales(window.dashboardCharts.sales);
-}
-
+/* =========================================================================
+   Sales Scenario Chart (/sales & /performa-sales)
+   ========================================================================= */
 const salesScenarioCanvas = document.getElementById('salesScenarioChart');
 if (salesScenarioCanvas && window.salesScenarioChart) {
     new Chart(salesScenarioCanvas, {
@@ -245,7 +334,7 @@ if (salesScenarioCanvas && window.salesScenarioChart) {
             labels: window.salesScenarioChart.labels,
             datasets: window.salesScenarioChart.datasets.map((dataset, index) => ({
                 ...dataset,
-                backgroundColor: ['#005EB8', '#7C3AED', '#F59E0B'][index],
+                backgroundColor: [COLORS.brand, COLORS.baa, COLORS.navy][index] || COLORS.brand,
                 borderRadius: 5,
             })),
         },
@@ -254,235 +343,65 @@ if (salesScenarioCanvas && window.salesScenarioChart) {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                legend: { position: 'bottom' },
+                legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
                 tooltip: {
+                    ...TOOLTIP_BASE,
                     callbacks: {
-                        label: (context) => `${context.dataset.label}: ${currency.format(context.raw * 1_000_000_000)}`,
+                        label: (context) => ` ${context.dataset.label}: ${formatSingkat(Number(context.raw) * 1_000_000_000)}`,
                     },
                 },
             },
             scales: {
                 x: {
                     beginAtZero: true,
-                    ticks: { callback: (value) => `${value} M` },
+                    grid: { color: COLORS.grid },
+                    border: { display: false },
+                    ticks: { callback: (v) => `${v} M` },
                 },
-                y: { grid: { display: false } },
+                y: { grid: { display: false }, border: { display: false } },
             },
         },
     });
 }
 
+/* =========================================================================
+   Executive Monthly Revenue Chart + 2 Segment Mini Charts
+   ========================================================================= */
+let executiveMonthlyController = null;
 const executiveChartCanvas = document.getElementById('revenueMonthlyChart');
 if (executiveChartCanvas && window.executiveMonthlyData) {
-    let monthlyData = window.executiveMonthlyData;
-    const patternCanvas = document.createElement('canvas');
-    patternCanvas.width = 8;
-    patternCanvas.height = 8;
-    const patternContext = patternCanvas.getContext('2d');
-    patternContext.strokeStyle = '#7DB4E2';
-    patternContext.lineWidth = 2;
-    patternContext.beginPath();
-    patternContext.moveTo(-2, 8);
-    patternContext.lineTo(8, -2);
-    patternContext.stroke();
-    const recurringPattern = patternContext.createPattern(patternCanvas, 'repeat');
-    let monthlyTarget = Number(monthlyData.target_total) / 12 / 1_000_000_000;
-    const buildNominalDatasets = (data) => [
-        { label: 'Terealisasi', data: data.actuals, type: 'bar', backgroundColor: '#005EB8', stack: 'revenue' },
-        { label: 'Recurring belum terealisasi', data: data.recurring, type: 'bar', backgroundColor: recurringPattern, stack: 'revenue' },
-        { label: 'Nilai Proyeksi', data: data.projection, type: 'line', borderColor: '#F59E0B', borderDash: [7, 5], pointRadius: 2, fill: false },
-    ];
-    let nominalDatasets = buildNominalDatasets(monthlyData);
-    let percentageDatasets = nominalDatasets.map((dataset) => ({
-        ...dataset,
-        data: dataset.data.map((value) => monthlyTarget > 0 ? Number(value) / monthlyTarget * 100 : 0),
-    }));
-    let revenueDisplayMode = 'nominal';
-    const monthlyChart = new Chart(executiveChartCanvas, {
-        type: 'bar',
-        data: { labels: monthlyData.labels, datasets: nominalDatasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
-                tooltip: {
-                    callbacks: {
-                        label: (context) => revenueDisplayMode === 'nominal'
-                            ? `${context.dataset.label}: ${currency.format(Number(context.raw) * 1_000_000_000)}`
-                            : `${context.dataset.label}: ${Number(context.raw).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`,
-                    },
-                },
-            },
-            scales: {
-                x: { stacked: true, grid: { display: false } },
-                y: {
-                    stacked: true,
-                    beginAtZero: true,
-                    ticks: {
-                        callback: (value) => revenueDisplayMode === 'nominal'
-                            ? `${value} M`
-                            : `${Number(value).toLocaleString('id-ID')}%`,
-                    },
-                },
-            },
-        },
-    });
-    window.updateExecutiveMonthlyData = (data) => {
-        monthlyData = data;
-        monthlyTarget = Number(data.target_total) / 12 / 1_000_000_000;
-        nominalDatasets = buildNominalDatasets(data);
-        percentageDatasets = nominalDatasets.map((dataset) => ({
-            ...dataset,
-            data: dataset.data.map((value) => monthlyTarget > 0 ? Number(value) / monthlyTarget * 100 : 0),
-        }));
-        monthlyChart.data.labels = data.labels;
-        monthlyChart.data.datasets = revenueDisplayMode === 'nominal' ? nominalDatasets : percentageDatasets;
-        monthlyChart.update();
-    };
+    executiveMonthlyController = createMonthlyRevenueChart(executiveChartCanvas, window.executiveMonthlyData);
 
     document.querySelectorAll('[data-revenue-mode]').forEach((button) => {
         button.addEventListener('click', () => {
-            revenueDisplayMode = button.dataset.revenueMode;
-            monthlyChart.data.datasets = revenueDisplayMode === 'nominal' ? nominalDatasets : percentageDatasets;
-            monthlyChart.options.scales.y.stacked = revenueDisplayMode === 'nominal';
-            monthlyChart.update();
-            document.querySelectorAll('[data-revenue-mode]').forEach((modeButton) => {
-                modeButton.classList.toggle('bg-blue-700', modeButton === button);
-                modeButton.classList.toggle('text-white', modeButton === button);
-                modeButton.classList.toggle('text-slate-600', modeButton !== button);
+            executiveMonthlyController.setMode(button.dataset.revenueMode);
+            document.querySelectorAll('[data-revenue-mode]').forEach((modeBtn) => {
+                modeBtn.classList.toggle('is-active', modeBtn === button);
             });
         });
     });
 }
 
-const filters = document.getElementById('dashboard-filters');
-if (filters) {
-    filters.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const query = new URLSearchParams(new FormData(filters));
-        const status = document.getElementById('dashboard-filter-status');
-        status.textContent = 'Memuat data...';
-
-        try {
-            const response = await fetch(`${window.dashboardDataUrl}?${query}`, {
-                headers: { Accept: 'application/json' },
+const segmentMiniCharts = {};
+if (window.revenueSummary?.segment_monthly_summaries) {
+    ['PUBLIK', 'PLN'].forEach((segmentKey) => {
+        const canvas = document.getElementById(`brk-${segmentKey.toLowerCase()}`);
+        const series = window.revenueSummary.segment_monthly_summaries[segmentKey];
+        if (canvas && series) {
+            segmentMiniCharts[segmentKey] = createMonthlyRevenueChart(canvas, series, {
+                barColor: segmentKey === 'PUBLIK' ? COLORS.navy : COLORS.brand,
             });
-            if (!response.ok) {
-                throw new Error('Data filter gagal dimuat.');
-            }
-
-            const payload = await response.json();
-            const summary = payload.summary;
-            updateChart(dashboardCharts.timeSeries, summary.series);
-            updateChart(dashboardCharts.sales, {
-                labels: summary.topSales.map((row) => row.nama_sales),
-                data: summary.topSales.map((row) => Number(row.prognosa) / 1_000_000_000),
-            });
-            updateMetrics(summary);
-            window.history.replaceState({}, '', `${window.location.pathname}?${query}`);
-            status.textContent = 'Grafik dan ringkasan diperbarui.';
-        } catch (error) {
-            status.textContent = error.message;
         }
     });
 }
 
-function formatRupiah(value) {
-    if (value === null || value === undefined || value === '') {
-        return 'Rp —';
-    }
-
-    const match = String(value).trim().match(/^(-?)(\d+)(?:\.(\d+))?$/);
-    if (!match) {
-        return 'Rp —';
-    }
-
-    const whole = match[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const fraction = (match[3] || '').padEnd(2, '0').slice(0, 2);
-
-    return `Rp ${match[1] ? '-' : ''}${whole},${fraction}`;
-}
-
-function formatSingkat(value) {
-    if (value === null || value === undefined || value === '') {
-        return 'Rp —';
-    }
-
-    const amount = Number(value);
-    if (!Number.isFinite(amount)) {
-        return 'Rp —';
-    }
-
-    const absolute = Math.abs(amount);
-    const [divisor, suffix] = absolute >= 1_000_000_000_000
-        ? [1_000_000_000_000, 'T']
-        : absolute >= 1_000_000_000
-            ? [1_000_000_000, 'M']
-            : absolute >= 1_000_000
-                ? [1_000_000, 'Jt']
-                : [1, ''];
-
-    return suffix
-        ? `Rp ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount / divisor)} ${suffix}`
-        : formatRupiah(value);
-}
-
-function formatPersen(value) {
-    const percentage = Number(value);
-
-    return `${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(percentage) ? percentage : 0)}%`;
-}
-
+/* =========================================================================
+   Segment Page Monthly Chart & CO Breakdown Charts
+   ========================================================================= */
 const segmentChartCanvas = document.getElementById('segmentMonthlyChart');
 if (segmentChartCanvas && window.segmentMonthlyData) {
-    const segmentColor = window.segmentMonthlyLabel === 'PLN' ? '#005EB8' : '#7C3AED';
-    new Chart(segmentChartCanvas, {
-        type: 'bar',
-        data: {
-            labels: window.segmentMonthlyData.labels,
-            datasets: [
-                {
-                    label: 'Realisasi',
-                    data: window.segmentMonthlyData.actuals,
-                    backgroundColor: segmentColor,
-                    stack: 'pendapatan',
-                },
-                {
-                    label: 'Recurring belum terealisasi',
-                    data: window.segmentMonthlyData.recurring,
-                    backgroundColor: '#BFDBFE',
-                    stack: 'pendapatan',
-                },
-                {
-                    label: 'Proyeksi bulanan',
-                    data: window.segmentMonthlyData.projection,
-                    type: 'line',
-                    borderColor: '#F59E0B',
-                    borderDash: [6, 4],
-                    pointRadius: 2,
-                    fill: false,
-                },
-            ],
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
-                tooltip: {
-                    callbacks: {
-                        label: (context) => `${context.dataset.label}: ${currency.format(context.raw * 1_000_000_000)}`,
-                    },
-                },
-            },
-            scales: {
-                x: { stacked: true, grid: { display: false } },
-                y: { stacked: true, beginAtZero: true, ticks: { callback: (value) => `${value} M` } },
-            },
-        },
+    createMonthlyRevenueChart(segmentChartCanvas, window.segmentMonthlyData, {
+        barColor: window.segmentMonthlyLabel === 'PUBLIK' ? COLORS.navy : COLORS.brand,
     });
 }
 
@@ -495,9 +414,9 @@ if (window.coBreakdownData) {
             data: {
                 labels: segItems.map((i) => i.label),
                 datasets: [{
-                    label: 'Estimasi CO 2027',
+                    label: 'Estimasi CO',
                     data: segItems.map((i) => i.amount / 1_000_000_000),
-                    backgroundColor: '#7C3AED',
+                    backgroundColor: COLORS.brand,
                     borderRadius: 6,
                     barThickness: 18,
                 }],
@@ -509,14 +428,15 @@ if (window.coBreakdownData) {
                 plugins: {
                     legend: { display: false },
                     tooltip: {
+                        ...TOOLTIP_BASE,
                         callbacks: {
-                            label: (ctx) => `${currency.format(ctx.raw * 1_000_000_000)} (${segItems[ctx.dataIndex].share}%)`,
+                            label: (ctx) => ` ${formatSingkat(Number(ctx.raw) * 1_000_000_000)} (${segItems[ctx.dataIndex].share}%)`,
                         },
                     },
                 },
                 scales: {
-                    x: { beginAtZero: true, grid: { color: '#E2E8F0' }, ticks: { callback: (v) => `${v} M` } },
-                    y: { grid: { display: false }, ticks: { color: '#334155', font: { size: 11 } } },
+                    x: { beginAtZero: true, grid: { color: COLORS.grid }, border: { display: false }, ticks: { callback: (v) => `${v} M` } },
+                    y: { grid: { display: false }, border: { display: false }, ticks: { color: COLORS.navy, font: { size: 11 } } },
                 },
             },
         });
@@ -531,7 +451,7 @@ if (window.coBreakdownData) {
                 labels: svcItems.map((i) => i.label),
                 datasets: [{
                     data: svcItems.map((i) => i.amount),
-                    backgroundColor: ['#1D6FD8', '#00AEEF', '#F59E0B', '#94A3B8'],
+                    backgroundColor: [COLORS.navy, COLORS.brand, COLORS.baa, '#D97706'],
                     borderWidth: 2,
                     borderColor: '#FFFFFF',
                 }],
@@ -543,8 +463,9 @@ if (window.coBreakdownData) {
                 plugins: {
                     legend: { display: false },
                     tooltip: {
+                        ...TOOLTIP_BASE,
                         callbacks: {
-                            label: (ctx) => `${ctx.label}: ${currency.format(ctx.raw)} (${svcItems[ctx.dataIndex].share}%)`,
+                            label: (ctx) => ` ${ctx.label}: ${formatSingkat(ctx.raw)} (${svcItems[ctx.dataIndex].share}%)`,
                         },
                     },
                 },
@@ -553,24 +474,33 @@ if (window.coBreakdownData) {
     }
 }
 
+/* =========================================================================
+   Public Segment 5-Tab Explorer & AJAX Potentials
+   ========================================================================= */
+document.querySelectorAll('[data-pub-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const target = btn.dataset.pubTab;
+        document.querySelectorAll('[data-pub-tab]').forEach((other) => {
+            const active = other.dataset.pubTab === target;
+            other.classList.toggle('is-active', active);
+            other.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('[data-pub-tab-panel]').forEach((panel) => {
+            panel.classList.toggle('hidden', panel.dataset.pubTabPanel !== target);
+        });
+    });
+});
+initPublicPotentials();
+
+/* =========================================================================
+   Executive & Segment Sales Performance Module (AJAX /api/sales-performance)
+   ========================================================================= */
+const executiveSalesSection = document.getElementById('executive-sales');
 const executiveTrendCanvas = document.getElementById('executiveTrendChart');
-let executiveTrendChart;
+let executiveTrendChart = null;
 let selectedExecutiveScenario = 'as_is';
 let executiveSalesRequest = 0;
 let executiveSalesData = null;
-
-function shareOfScenario(amount, total, active) {
-    if (!active) {
-        return null;
-    }
-
-    const totalValue = Number(total);
-    if (!Number.isFinite(totalValue) || totalValue <= 0) {
-        return null;
-    }
-
-    return Number(amount) / totalValue * 100;
-}
 
 function isComponentActive(component) {
     return component === 'realisasi'
@@ -578,38 +508,43 @@ function isComponentActive(component) {
         || (component === 'so_open' && selectedExecutiveScenario === 'optimism');
 }
 
-function updateExecutiveCompositionBar(data) {
-    const salesFilter = document.querySelector('[data-executive-sales-filter="sales"]');
-    const compositionBar = document.querySelector('[data-sales-composition-bar]');
+function shareOfScenario(amount, total, active) {
+    if (!active) {
+        return null;
+    }
+    const totalValue = Number(total);
+    if (!Number.isFinite(totalValue) || totalValue <= 0) {
+        return null;
+    }
+    return (Number(amount) / totalValue) * 100;
+}
 
+function updateExecutiveCompositionBar(data) {
+    const compositionBar = document.querySelector('[data-sales-composition-bar]');
     if (!compositionBar) {
         return;
     }
 
-    const shares = data.composition_totals?.shares ?? {};
+    const total = data.composition_totals?.[`total_${selectedExecutiveScenario}`];
     const amounts = data.composition_totals ?? {};
     const componentLabels = {
         realisasi: 'Realisasi',
         baa_open: 'BAA Open',
         so_open: 'SO Open',
     };
+
     const description = Object.entries(componentLabels).map(([component, label]) => {
         const active = isComponentActive(component);
-        const share = shares[component];
-        const amount = amounts[component];
-        const percent = active && share !== null && share !== undefined ? formatPersen(share) : 'tidak dihitung';
-        const width = active && Number.isFinite(Number(share)) ? Number(share) : 0;
+        const share = shareOfScenario(amounts[component], total, active);
+        const width = active && share !== null ? share : 0;
         const barPart = compositionBar.querySelector(`[data-sales-composition-bar-part="${component}"]`);
-
         if (barPart) {
             barPart.style.width = `${width}%`;
         }
-
-        return `${label}: ${formatRupiah(amount)} (${percent})`;
+        return `${label}: ${formatRupiah(amounts[component])} (${share !== null ? formatPersen(share) : 'tidak dihitung'})`;
     }).join(' · ');
 
-    const salesScope = salesFilter?.value || 'seluruh sales';
-    compositionBar.setAttribute('aria-label', `Proporsi komponen ${salesScope}: ${description}`);
+    compositionBar.setAttribute('aria-label', `Proporsi komponen: ${description}`);
     compositionBar.setAttribute('title', description);
 }
 
@@ -617,10 +552,13 @@ function updateExecutiveScenarioControls(data) {
     document.querySelectorAll('[data-sales-scenario]').forEach((button) => {
         const selected = button.dataset.salesScenario === selectedExecutiveScenario;
         button.setAttribute('aria-pressed', String(selected));
-        button.classList.toggle('border-blue-300', selected);
-        button.classList.toggle('bg-blue-50', selected);
-        button.classList.toggle('border-slate-200', !selected);
-        button.classList.toggle('bg-white', !selected);
+        button.setAttribute('aria-selected', String(selected));
+        button.classList.toggle('bg-white', selected);
+        button.classList.toggle('text-brand-700', selected);
+        button.classList.toggle('shadow-sm', selected);
+        button.classList.toggle('ring-1', selected);
+        button.classList.toggle('ring-soft', selected);
+        button.classList.toggle('text-muted', !selected);
     });
 
     const compositionTotals = data?.composition_totals;
@@ -634,13 +572,21 @@ function updateExecutiveScenarioControls(data) {
         if (!chip) {
             return;
         }
-
         const active = isComponentActive(component);
         const share = shareOfScenario(compositionTotals[component], total, active);
         chip.classList.toggle('opacity-40', !active);
-        chip.querySelector(`[data-sales-chip-amount="${component}"]`).textContent = formatRupiah(compositionTotals[component]);
-        chip.querySelector(`[data-sales-chip-share="${component}"]`).textContent = share === null ? 'N/A' : formatPersen(share);
+        chip.classList.toggle('line-through', !active);
+        const amountEl = chip.querySelector(`[data-sales-chip-amount="${component}"]`);
+        const shareEl = chip.querySelector(`[data-sales-chip-share="${component}"]`);
+        if (amountEl) amountEl.textContent = formatSingkat(compositionTotals[component]);
+        if (shareEl) shareEl.textContent = share === null ? 'N/A' : formatPersen(share);
     });
+
+    const totalEl = document.querySelector('[data-sales-scenario-active-total]');
+    const labelEl = document.querySelector('[data-sales-scenario-active-label]');
+    const labels = { as_is: 'As Is', most_likely: 'Most Likely', optimism: 'Optimism' };
+    if (totalEl) totalEl.textContent = formatSingkat(total);
+    if (labelEl) labelEl.textContent = labels[selectedExecutiveScenario] || 'As Is';
 }
 
 function updateExecutiveTrend(data) {
@@ -655,15 +601,16 @@ function updateExecutiveTrend(data) {
     const hasTrendData = periods.length > 0;
     const hasChartData = hasTrendData || hasPipeline;
     const labels = [...periods.map((period) => period.label), 'Pipeline Open'];
+
     const wrap = document.querySelector('[data-sales-trend-wrap]');
     const emptyState = document.querySelector('[data-sales-trend-empty]');
     const note = document.querySelector('[data-sales-trend-note]');
     const title = document.querySelector('[data-sales-trend-title]');
+    const subtitle = document.querySelector('[data-sales-trend-subtitle]');
 
     if (title) {
         title.textContent = `Tren Realisasi ${trend.period === 'mingguan' ? 'Mingguan' : 'Bulanan'}`;
     }
-    const subtitle = document.querySelector('[data-sales-trend-subtitle]');
     if (subtitle) {
         const periodLabel = trend.period === 'mingguan' ? 'mingguan' : 'bulanan';
         subtitle.textContent = `Pipeline Open (BAA & SO) ditampilkan terpisah dan tidak memengaruhi hitungan naik/turun ${periodLabel}.`;
@@ -687,6 +634,7 @@ function updateExecutiveTrend(data) {
     const highestElement = document.querySelector('[data-sales-trend-summary="highest"]');
     const lowestElement = document.querySelector('[data-sales-trend-summary="lowest"]');
     const lastElement = document.querySelector('[data-sales-trend-summary="last"]');
+
     if (highestElement) {
         highestElement.textContent = highest ? `${highest.label} · ${formatSingkat(highest.realisasi)}` : 'N/A';
         highestElement.title = highest ? `${highest.label}: ${formatRupiah(highest.realisasi)}` : 'Belum ada periode dengan realisasi.';
@@ -698,29 +646,25 @@ function updateExecutiveTrend(data) {
     if (lastElement) {
         const change = trend.last_change;
         const directionStyles = {
-            up: 'text-green-700',
-            down: 'text-red-700',
-            flat: 'text-slate-600',
-            na: 'text-slate-500',
+            up: 'text-emerald-700',
+            down: 'text-rose-700',
+            flat: 'text-muted',
+            na: 'text-muted',
         };
-        lastElement.classList.remove('text-green-700', 'text-red-700', 'text-slate-600', 'text-slate-500');
+        lastElement.classList.remove('text-emerald-700', 'text-rose-700', 'text-muted');
 
         if (!change || change.direction === 'na') {
             lastElement.textContent = 'N/A';
-            lastElement.title = 'Belum ada perubahan antarperiode yang dapat dibandingkan.';
             lastElement.classList.add(directionStyles.na);
         } else if (change.delta_pct === null) {
-            const direction = change.direction === 'up' ? '▲' : change.direction === 'down' ? '▼' : '—';
-            lastElement.textContent = `${direction} Baru · N/A`;
-            lastElement.title = `Perubahan nominal: ${formatRupiah(change.delta_nominal)}; persentase N/A karena nilai periode sebelumnya nol atau negatif.`;
+            const arrow = change.direction === 'up' ? '▲' : change.direction === 'down' ? '▼' : '—';
+            lastElement.textContent = `${arrow} Baru · N/A`;
             lastElement.classList.add(directionStyles[change.direction]);
         } else {
-            const direction = change.direction === 'up' ? '▲' : change.direction === 'down' ? '▼' : '—';
+            const arrow = change.direction === 'up' ? '▲' : change.direction === 'down' ? '▼' : '—';
             const amount = formatSingkat(String(change.delta_nominal).replace(/^-/, ''));
-            const amountSign = change.direction === 'up' ? '+' : change.direction === 'down' ? '-' : '';
-            const percentSign = change.direction === 'up' ? '+' : change.direction === 'down' ? '-' : '';
-            lastElement.textContent = `${direction} ${amountSign}${amount} (${percentSign}${formatPersen(Math.abs(change.delta_pct))})`;
-            lastElement.title = `Perubahan nominal: ${formatRupiah(change.delta_nominal)} (${formatPersen(change.delta_pct)}).`;
+            const sign = change.direction === 'up' ? '+' : change.direction === 'down' ? '-' : '';
+            lastElement.textContent = `${arrow} ${sign}${amount} (${sign}${formatPersen(Math.abs(change.delta_pct))})`;
             lastElement.classList.add(directionStyles[change.direction]);
         }
     }
@@ -731,20 +675,22 @@ function updateExecutiveTrend(data) {
 
     const actuals = periods.map((period) => Number(period.realisasi) / 1_000_000_000);
     const pointColors = periods.map((period) => ({
-        up: '#16A34A',
-        down: '#DC2626',
-        flat: '#94A3B8',
-        na: '#94A3B8',
-    })[period.direction] ?? '#94A3B8');
+        up: COLORS.up,
+        down: COLORS.down,
+        flat: COLORS.flat,
+        na: COLORS.flat,
+    })[period.direction] ?? COLORS.flat);
+
     const chartData = {
         labels,
         datasets: [
             {
                 type: 'bar',
-                label: 'Realisasi',
+                label: 'As Is (Realisasi)',
                 data: [...actuals, 0],
-                backgroundColor: '#1D6FD8',
-                borderRadius: 4,
+                backgroundColor: COLORS.brand,
+                borderRadius: 5,
+                maxBarThickness: 38,
                 stack: 'actual',
                 order: 2,
             },
@@ -752,20 +698,20 @@ function updateExecutiveTrend(data) {
                 type: 'line',
                 label: 'Tren Realisasi',
                 data: [...actuals, null],
-                borderColor: '#94A3B8',
-                pointBackgroundColor: [...pointColors, '#94A3B8'],
-                pointBorderColor: [...pointColors, '#94A3B8'],
+                borderColor: COLORS.navy,
+                pointBackgroundColor: [...pointColors, COLORS.navy],
+                pointBorderColor: [...pointColors, COLORS.navy],
                 pointRadius: 3,
                 pointHoverRadius: 5,
                 tension: 0.25,
                 spanGaps: false,
                 segment: {
                     borderColor: (context) => ({
-                        up: '#16A34A',
-                        down: '#DC2626',
-                        flat: '#94A3B8',
-                        na: '#94A3B8',
-                    })[periods[context.p1DataIndex]?.direction] ?? '#94A3B8',
+                        up: COLORS.up,
+                        down: COLORS.down,
+                        flat: COLORS.flat,
+                        na: COLORS.flat,
+                    })[periods[context.p1DataIndex]?.direction] ?? COLORS.flat,
                 },
                 order: 1,
             },
@@ -773,8 +719,9 @@ function updateExecutiveTrend(data) {
                 type: 'bar',
                 label: 'BAA Open · Pipeline',
                 data: [...periods.map(() => 0), pipelineBaa / 1_000_000_000],
-                backgroundColor: '#7C3AED',
-                borderRadius: 4,
+                backgroundColor: COLORS.baa,
+                borderRadius: 5,
+                maxBarThickness: 38,
                 stack: 'pipeline',
                 order: 3,
             },
@@ -782,13 +729,15 @@ function updateExecutiveTrend(data) {
                 type: 'bar',
                 label: 'SO Open · Pipeline',
                 data: [...periods.map(() => 0), pipelineSo / 1_000_000_000],
-                backgroundColor: '#F59E0B',
-                borderRadius: 4,
+                backgroundColor: COLORS.so,
+                borderRadius: 5,
+                maxBarThickness: 38,
                 stack: 'pipeline',
                 order: 3,
             },
         ],
     };
+
     const pipelineSeparator = {
         id: 'salesPipelineSeparator',
         afterDraw(chart) {
@@ -796,21 +745,21 @@ function updateExecutiveTrend(data) {
             if (periodCount < 1) {
                 return;
             }
-
             const scale = chart.scales.x;
             const previousX = scale.getPixelForTick(periodCount - 1);
             const pipelineX = scale.getPixelForTick(periodCount);
-            const context = chart.ctx;
-            context.save();
-            context.setLineDash([4, 4]);
-            context.strokeStyle = '#94A3B8';
-            context.beginPath();
-            context.moveTo((previousX + pipelineX) / 2, chart.chartArea.top);
-            context.lineTo((previousX + pipelineX) / 2, chart.chartArea.bottom);
-            context.stroke();
-            context.restore();
+            const ctx = chart.ctx;
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#94B8C4';
+            ctx.beginPath();
+            ctx.moveTo((previousX + pipelineX) / 2, chart.chartArea.top);
+            ctx.lineTo((previousX + pipelineX) / 2, chart.chartArea.bottom);
+            ctx.stroke();
+            ctx.restore();
         },
     };
+
     const tooltipLines = (index) => {
         if (index === periods.length) {
             return [
@@ -819,7 +768,6 @@ function updateExecutiveTrend(data) {
                 'Pipeline tidak dihitung dalam perubahan realisasi.',
             ];
         }
-
         const period = periods[index];
         if (!period) {
             return [];
@@ -827,18 +775,15 @@ function updateExecutiveTrend(data) {
         if (period.delta_pct === null) {
             return [
                 `Realisasi: ${formatRupiah(period.realisasi)}`,
-                period.direction === 'na' ? 'Perubahan: N/A' : `Perubahan: Baru · ${formatRupiah(period.delta_nominal)} (persentase N/A)`,
+                period.direction === 'na' ? 'Perubahan: N/A' : `Perubahan: Baru · ${formatRupiah(period.delta_nominal)}`,
             ];
         }
-
         const arrow = period.direction === 'up' ? '▲' : period.direction === 'down' ? '▼' : '—';
+        const sign = period.direction === 'up' ? '+' : period.direction === 'down' ? '-' : '';
         const amount = formatRupiah(period.delta_nominal).replace(/^Rp -?/, 'Rp ');
-        const amountSign = period.direction === 'up' ? '+' : period.direction === 'down' ? '-' : '';
-        const percentSign = period.direction === 'up' ? '+' : period.direction === 'down' ? '-' : '';
-
         return [
             `Realisasi: ${formatRupiah(period.realisasi)}`,
-            `Perubahan: ${arrow} ${amountSign}${amount} (${percentSign}${formatPersen(Math.abs(period.delta_pct))})`,
+            `Perubahan: ${arrow} ${sign}${amount} (${sign}${formatPersen(Math.abs(period.delta_pct))})`,
         ];
     };
 
@@ -852,8 +797,9 @@ function updateExecutiveTrend(data) {
                 maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 10, font: { size: 10 } } },
+                    legend: { display: false },
                     tooltip: {
+                        ...TOOLTIP_BASE,
                         mode: 'index',
                         intersect: false,
                         callbacks: {
@@ -866,22 +812,22 @@ function updateExecutiveTrend(data) {
                     x: {
                         stacked: true,
                         grid: { display: false },
+                        border: { display: false },
                         ticks: {
                             autoSkip: false,
-                            minRotation: 0,
-                            maxRotation: 0,
-                            font: { size: 9 },
+                            font: { size: 10 },
                             callback(value) {
                                 const label = this.getLabelForValue(value);
-
-                                return label === 'Pipeline Open' ? ['Pipeline', 'Open'] : label;
+                                return label === 'Pipeline Open' ? ['Pipeline', 'Open'] : label.slice(0, 3);
                             },
                         },
                     },
                     y: {
                         stacked: true,
                         beginAtZero: true,
-                        ticks: { callback: (value) => `${value} Miliar` },
+                        grid: { color: COLORS.grid },
+                        border: { display: false },
+                        ticks: { callback: (v) => `${v} M` },
                     },
                 },
             },
@@ -899,100 +845,110 @@ function updateExecutiveSales(data) {
     const salesFilter = document.querySelector('[data-executive-sales-filter="sales"]');
     const selectedSales = salesFilter?.value ?? '';
 
-    Object.entries(data.totals).forEach(([key, value]) => {
+    const resetBtn = document.querySelector('[data-sp-sales-reset]');
+    if (resetBtn) {
+        resetBtn.classList.toggle('hidden', !selectedSales);
+    }
+
+    Object.entries(data.totals || {}).forEach(([key, value]) => {
         const element = document.querySelector(`[data-sales-scenario-value="${key}"]`);
         if (element) {
-            element.textContent = formatRupiah(value);
+            element.textContent = formatSingkat(value);
+            element.title = formatRupiah(value);
         }
     });
 
     const topSalesList = document.querySelector('[data-executive-top-sales]');
-    topSalesList.replaceChildren();
-    const topSales = data.top_sales ?? data.topSales ?? [];
-    const optimismMax = Math.max(0, ...topSales.map((row) => Number(row.optimism) || 0));
-    const createSalesRow = (row, rank, selected, positionLabel = null) => {
-        const item = document.createElement('li');
-        item.className = 'w-full';
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.executiveTopSalesName = row.nama_sales;
-        button.setAttribute('aria-pressed', String(selected));
-        button.setAttribute('aria-label', selected
-            ? `Hapus filter sales ${row.nama_sales}`
-            : `Filter berdasarkan sales ${row.nama_sales}`);
-        button.className = `flex w-full flex-col gap-2 rounded-xl p-3 text-left transition sm:flex-row sm:items-center sm:justify-between ${selected ? 'bg-blue-50 ring-1 ring-blue-300' : 'bg-slate-50 hover:bg-blue-50'}`;
+    if (topSalesList) {
+        topSalesList.replaceChildren();
+        const topSales = data.top_sales ?? data.topSales ?? [];
+        const optimismMax = Math.max(0, ...topSales.map((row) => Number(row.optimism) || 0));
+        const rankColors = [
+            'bg-brand-700 text-white',
+            'bg-brand-900 text-white',
+            'bg-soft text-brand-700',
+            'bg-ice text-muted',
+            'bg-ice text-muted',
+        ];
 
-        const identity = document.createElement('span');
-        identity.className = 'flex min-w-0 flex-1 items-center gap-3.5';
-        const rankBadge = document.createElement('span');
-        const rankColor = positionLabel
-            ? 'bg-slate-200 text-slate-700'
-            : rank === 1
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-blue-100 text-blue-800';
-        rankBadge.className = `grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold ${rankColor}`;
-        rankBadge.textContent = String(rank);
-        const initials = row.nama_sales.trim().split(/\s+/).slice(0, 2)
-            .map((part) => Array.from(part)[0] ?? '')
-            .join('')
-            .toLocaleUpperCase('id-ID');
-        const avatar = document.createElement('span');
-        avatar.className = 'grid size-9 shrink-0 place-items-center rounded-full bg-[#EBF3FC] text-xs font-bold text-[#005EB8]';
-        avatar.setAttribute('aria-hidden', 'true');
-        avatar.textContent = initials;
+        const createSalesRow = (row, rank, selected, positionLabel = null) => {
+            const item = document.createElement('li');
+            item.className = 'py-2.5 first:pt-0 last:pb-0';
 
-        const details = document.createElement('span');
-        details.className = 'min-w-0 flex-1';
-        const name = document.createElement('span');
-        name.className = 'block break-words text-sm font-semibold text-slate-800';
-        name.textContent = positionLabel ?? row.nama_sales;
-        const progressTrack = document.createElement('span');
-        progressTrack.className = 'mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100';
-        progressTrack.setAttribute('aria-hidden', 'true');
-        const progress = document.createElement('span');
-        progress.className = 'block h-full rounded-full bg-[#1D6FD8]';
-        progress.style.width = optimismMax > 0
-            ? `${Math.min(100, Math.max(0, Number(row.optimism) / optimismMax * 100))}%`
-            : '0%';
-        progressTrack.append(progress);
-        details.append(name, progressTrack);
-        identity.append(rankBadge, avatar, details);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.executiveTopSalesName = row.nama_sales;
+            button.setAttribute('aria-pressed', String(selected));
+            button.className = `flex w-full items-center gap-3 rounded-xl p-2 text-left transition ${
+                selected ? 'bg-ice ring-1 ring-brand/40' : 'hover:bg-ice/60'
+            }`;
 
-        const amounts = document.createElement('span');
-        amounts.className = 'shrink-0 whitespace-nowrap text-right tabular-nums';
-        const optimism = document.createElement('span');
-        optimism.className = 'block text-sm font-bold text-slate-900 sm:text-base';
-        optimism.textContent = `${positionLabel ? 'Optimism ' : ''}${formatRupiah(row.optimism)}`;
-        const asIs = document.createElement('span');
-        asIs.className = 'block whitespace-nowrap text-xs text-slate-500';
-        asIs.textContent = `As Is: ${formatRupiah(row.as_is)}`;
-        amounts.append(optimism, asIs);
-        button.append(identity, amounts);
-        item.append(button);
+            const rankBadge = document.createElement('span');
+            rankBadge.className = `grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold ${
+                positionLabel ? 'bg-slate-200 text-slate-700' : (rankColors[rank - 1] || 'bg-ice text-muted')
+            }`;
+            rankBadge.textContent = String(rank);
 
-        return item;
-    };
-    if (topSales.length === 0) {
-        const empty = document.createElement('li');
-        empty.className = 'rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-600';
-        empty.textContent = 'Belum ada data sales pada periode ini.';
-        topSalesList.append(empty);
-    } else {
-        topSales.forEach((row, index) => {
-            const isSelected = selectedSales === row.nama_sales;
-            topSalesList.append(createSalesRow(row, index + 1, isSelected));
-        });
-    }
+            const initials = row.nama_sales.trim().split(/\s+/).slice(0, 2)
+                .map((part) => (part[0] || '').toUpperCase())
+                .join('');
+            const avatar = document.createElement('span');
+            avatar.className = 'grid size-9 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700';
+            avatar.setAttribute('aria-hidden', 'true');
+            avatar.textContent = initials;
 
-    const selectedRank = data.selected_sales_rank;
-    if (selectedRank) {
-        const separator = document.createElement('li');
-        separator.className = 'w-full border-t border-slate-200 pt-2';
-        separator.setAttribute('aria-hidden', 'true');
-        topSalesList.append(separator);
+            const details = document.createElement('span');
+            details.className = 'min-w-0 flex-1';
+            const name = document.createElement('span');
+            name.className = 'block truncate text-sm font-semibold text-ink';
+            name.textContent = positionLabel ?? row.nama_sales;
+            const track = document.createElement('span');
+            track.className = 'mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ice';
+            const fill = document.createElement('span');
+            fill.className = 'block h-full rounded-full bg-gradient-to-r from-brand to-[#4DBFD0]';
+            fill.style.width = optimismMax > 0
+                ? `${Math.min(100, Math.max(0, (Number(row.optimism) / optimismMax) * 100))}%`
+                : '0%';
+            track.append(fill);
+            details.append(name, track);
 
-        const position = createSalesRow(selectedRank, selectedRank.rank, true, `Posisi saat ini: #${selectedRank.rank} · ${selectedRank.nama_sales} —`);
-        topSalesList.append(position);
+            const amounts = document.createElement('span');
+            amounts.className = 'shrink-0 text-right num';
+            const opt = document.createElement('span');
+            opt.className = 'block text-sm font-bold text-ink';
+            opt.textContent = formatSingkat(row.optimism);
+            opt.title = formatRupiah(row.optimism);
+            const asIs = document.createElement('span');
+            asIs.className = 'block text-[10px] text-muted';
+            asIs.textContent = `As Is ${formatSingkat(row.as_is)}`;
+            amounts.append(opt, asIs);
+
+            button.append(rankBadge, avatar, details, amounts);
+            item.append(button);
+            return item;
+        };
+
+        if (topSales.length === 0) {
+            const empty = document.createElement('li');
+            empty.className = 'py-8 text-center text-sm text-muted';
+            empty.textContent = 'Belum ada data sales pada periode ini.';
+            topSalesList.append(empty);
+        } else {
+            topSales.forEach((row, index) => {
+                topSalesList.append(createSalesRow(row, index + 1, selectedSales === row.nama_sales));
+            });
+        }
+
+        if (data.selected_sales_rank) {
+            const pos = createSalesRow(
+                data.selected_sales_rank,
+                data.selected_sales_rank.rank,
+                true,
+                `Posisi #${data.selected_sales_rank.rank} · ${data.selected_sales_rank.nama_sales}`,
+            );
+            pos.classList.add('border-t', 'border-line', 'pt-3');
+            topSalesList.append(pos);
+        }
     }
 
     updateExecutiveCompositionBar(data);
@@ -1000,36 +956,45 @@ function updateExecutiveSales(data) {
     updateExecutiveTrend(data);
 }
 
-function applyExecutiveScenario(scenario) {
-    selectedExecutiveScenario = scenario;
-    if (executiveSalesData) {
-        updateExecutiveCompositionBar(executiveSalesData);
-        updateExecutiveScenarioControls(executiveSalesData);
-        updateExecutiveTrend(executiveSalesData);
-    }
-}
-
 async function refreshExecutiveSales(year = null) {
-    const section = document.getElementById('executive-sales');
-    if (!section) {
+    if (!executiveSalesSection) {
         return;
     }
 
     const requestNumber = ++executiveSalesRequest;
-    const url = new URL(section.dataset.apiUrl, window.location.origin);
-    url.searchParams.set('tahun', year ?? document.getElementById('revenue-year-picker')?.value ?? '');
+    const url = new URL(executiveSalesSection.dataset.apiUrl, window.location.origin);
+    const activeYear = year
+        ?? document.getElementById('revenue-year-picker')?.value
+        ?? executiveSalesSection.dataset.year
+        ?? '';
+    if (activeYear) {
+        url.searchParams.set('tahun', activeYear);
+    }
     url.searchParams.set('scenario', selectedExecutiveScenario);
+
+    const activeViewBtn = executiveSalesSection.querySelector('[data-sales-period].is-active');
+    if (activeViewBtn?.dataset.salesPeriod) {
+        url.searchParams.set('frekuensi', activeViewBtn.dataset.salesPeriod);
+    }
+
+    const activeSegBtn = executiveSalesSection.querySelector('[data-sales-segment].is-active');
+    if (activeSegBtn?.dataset.salesSegment) {
+        url.searchParams.set('segmen', activeSegBtn.dataset.salesSegment);
+    } else if (executiveSalesSection.dataset.fixedSegment) {
+        url.searchParams.set('segmen', executiveSalesSection.dataset.fixedSegment);
+    }
+
     document.querySelectorAll('[data-executive-sales-filter]').forEach((filter) => {
         if (filter.value) {
             url.searchParams.set(filter.dataset.executiveSalesFilter, filter.value);
         }
     });
 
-    const error = section.querySelector('[data-sales-error]');
-    const loading = section.querySelector('[data-sales-loading]');
-    error.classList.add('hidden');
-    loading.classList.remove('hidden');
-    section.setAttribute('aria-busy', 'true');
+    const errorEl = executiveSalesSection.querySelector('[data-sales-error]');
+    const loadingEl = executiveSalesSection.querySelector('[data-sales-loading]');
+    errorEl?.classList.add('hidden');
+    loadingEl?.classList.remove('hidden');
+    executiveSalesSection.setAttribute('aria-busy', 'true');
 
     try {
         const response = await fetch(url, {
@@ -1039,7 +1004,6 @@ async function refreshExecutiveSales(year = null) {
         if (!response.ok) {
             throw new Error('Data performa sales gagal dimuat.');
         }
-
         const data = await response.json();
         if (requestNumber !== executiveSalesRequest) {
             return;
@@ -1047,66 +1011,99 @@ async function refreshExecutiveSales(year = null) {
         window.executiveSalesData = data;
         updateExecutiveSales(data);
     } catch (exception) {
-        if (requestNumber === executiveSalesRequest) {
-            error.textContent = exception.message;
-            error.classList.remove('hidden');
+        if (requestNumber === executiveSalesRequest && errorEl) {
+            errorEl.textContent = exception.message;
+            errorEl.classList.remove('hidden');
         }
     } finally {
         if (requestNumber === executiveSalesRequest) {
-            loading.classList.add('hidden');
-            section.setAttribute('aria-busy', 'false');
+            loadingEl?.classList.add('hidden');
+            executiveSalesSection.setAttribute('aria-busy', 'false');
         }
     }
 }
 
-if (executiveTrendCanvas && window.executiveSalesData) {
+if (executiveSalesSection && window.executiveSalesData) {
     updateExecutiveSales(window.executiveSalesData);
-    document.querySelectorAll('[data-sales-scenario]').forEach((button) => {
+
+    executiveSalesSection.querySelectorAll('[data-sales-scenario]').forEach((button) => {
         button.addEventListener('click', () => {
-            applyExecutiveScenario(button.dataset.salesScenario);
+            selectedExecutiveScenario = button.dataset.salesScenario;
+            if (executiveSalesData) {
+                updateExecutiveCompositionBar(executiveSalesData);
+                updateExecutiveScenarioControls(executiveSalesData);
+                updateExecutiveTrend(executiveSalesData);
+            }
             refreshExecutiveSales();
         });
     });
-    document.querySelectorAll('[data-executive-sales-filter]').forEach((filter) => {
+
+    executiveSalesSection.querySelectorAll('[data-sales-period]').forEach((button) => {
+        button.addEventListener('click', () => {
+            executiveSalesSection.querySelectorAll('[data-sales-period]').forEach((b) => {
+                b.classList.toggle('is-active', b === button);
+                b.setAttribute('aria-pressed', String(b === button));
+            });
+            refreshExecutiveSales();
+        });
+    });
+
+    executiveSalesSection.querySelectorAll('[data-sales-segment]').forEach((button) => {
+        button.addEventListener('click', () => {
+            executiveSalesSection.querySelectorAll('[data-sales-segment]').forEach((b) => {
+                b.classList.toggle('is-active', b === button);
+                b.setAttribute('aria-pressed', String(b === button));
+            });
+            refreshExecutiveSales();
+        });
+    });
+
+    executiveSalesSection.querySelectorAll('[data-executive-sales-filter]').forEach((filter) => {
         filter.addEventListener('change', () => refreshExecutiveSales());
     });
+
+    executiveSalesSection.querySelector('[data-sp-sales-reset]')?.addEventListener('click', () => {
+        const salesSelect = executiveSalesSection.querySelector('[data-executive-sales-filter="sales"]');
+        if (salesSelect) {
+            salesSelect.value = '';
+            refreshExecutiveSales();
+        }
+    });
+
     document.querySelector('[data-executive-top-sales]')?.addEventListener('click', (event) => {
         const target = event.target instanceof Element
             ? event.target.closest('[data-executive-top-sales-name]')
             : null;
-        const salesFilter = document.querySelector('[data-executive-sales-filter="sales"]');
+        const salesFilter = executiveSalesSection.querySelector('[data-executive-sales-filter="sales"]');
         if (!target || !salesFilter) {
             return;
         }
-
         salesFilter.value = salesFilter.value === target.dataset.executiveTopSalesName
             ? ''
             : target.dataset.executiveTopSalesName;
-        salesFilter.dispatchEvent(new Event('change', { bubbles: true }));
+        refreshExecutiveSales();
     });
 }
 
+/* =========================================================================
+   Executive Dashboard Year Switching (/api/v1/revenue-summary)
+   ========================================================================= */
 const revenueDashboard = document.getElementById('revenue-dashboard');
 
-function percentageOfTarget(amount, target) {
-    const targetValue = Number(target);
-
-    return targetValue > 0 ? Number(amount) / targetValue * 100 : 0;
-}
-
 function updateRevenueSummary(summary) {
-    document.getElementById('revenue-header-total').textContent = formatSingkat(summary.total.prognosis);
-    document.querySelectorAll('[data-summary-year]').forEach((element) => {
-        element.textContent = String(summary.year);
+    document.querySelectorAll('[data-summary-year]').forEach((el) => {
+        el.textContent = String(summary.year);
     });
 
-    const cardValues = summary.summary_cards;
+    const cardValues = summary.summary_cards || {};
     Object.entries(cardValues).forEach(([key, value]) => {
-        const element = document.querySelector(`[data-kpi="${key}"]`);
-        if (element) {
-            element.textContent = formatRupiah(value);
+        const el = document.querySelector(`[data-kpi="${key}"]`);
+        if (el) {
+            el.textContent = value === null ? 'Rp —' : formatSingkat(value);
+            el.title = value === null ? 'Belum ada sumber data' : formatRupiah(value);
         }
     });
+
     const projectionYear = summary.year + 1;
     const cardLabels = {
         target_gabungan: `TARGET GABUNGAN ${summary.year} (RP)`,
@@ -1117,141 +1114,86 @@ function updateRevenueSummary(summary) {
         total_proyeksi_publik_2027: `TOTAL PROYEKSI ${projectionYear} (RP)`,
     };
     Object.entries(cardLabels).forEach(([key, label]) => {
-        const element = document.querySelector(`[data-kpi-label="${key}"]`);
-        if (element) {
-            element.textContent = label;
-        }
+        const el = document.querySelector(`[data-kpi-label="${key}"]`);
+        if (el) el.textContent = label;
     });
-    const targetValue = document.querySelector('[data-kpi="target_gabungan"]');
-    if (targetValue) {
-        targetValue.title = formatRupiah(cardValues.target_gabungan);
-    }
-    const targetBreakdown = document.querySelector('[data-kpi-description="target_gabungan"]');
-    if (targetBreakdown) {
-        targetBreakdown.textContent = `Publik ${formatSingkat(cardValues.target_publik)} + PLN ${formatSingkat(cardValues.target_pln)}`;
-        targetBreakdown.title = `Publik ${formatRupiah(cardValues.target_publik)} + PLN ${formatRupiah(cardValues.target_pln)}`;
+
+    const targetDesc = document.querySelector('[data-kpi-description="target_gabungan"]');
+    if (targetDesc) {
+        targetDesc.textContent = `Publik ${formatSingkat(cardValues.target_publik)} + PLN ${formatSingkat(cardValues.target_pln)}`;
+        targetDesc.title = `Publik ${formatRupiah(cardValues.target_publik)} + PLN ${formatRupiah(cardValues.target_pln)}`;
     }
 
-    summary.segments.forEach((segment) => {
+    // Update Segment Breakdown Cards
+    (summary.segments || []).forEach((segment) => {
         const card = document.querySelector(`[data-segment-card="${segment.segmen}"]`);
-        if (!card) {
-            return;
+        if (card) {
+            card.querySelectorAll('[data-segment-metric]').forEach((el) => {
+                const key = el.dataset.segmentMetric;
+                const val = segment[key];
+                el.textContent = key.startsWith('persen_') ? formatPersen(val) : formatSingkat(val);
+                if (!key.startsWith('persen_')) {
+                    el.title = formatRupiah(val);
+                }
+            });
         }
 
-        card.dataset.segmentTotal = segment.target_rkap;
-        card.querySelectorAll('[data-segment-metric]').forEach((element) => {
-            const key = element.dataset.segmentMetric;
-            element.dataset.nominal = segment[key];
-            element.dataset.percent = segment.relative_percentages[key] ?? percentageOfTarget(segment[key], segment.target_rkap);
-        });
-
-        card.querySelector('[data-as-is-percent]').textContent = formatPersen(segment.persen_as_is);
-        card.querySelector('[data-gauge-value]').textContent = formatPersen(segment.persen_pencapaian);
-        card.querySelector('[data-segment-prognosis]').textContent = formatRupiah(segment.prognosis);
-        card.querySelector('[data-segment-gap]').textContent = Number(segment.gap_target) > 0
-            ? `Kurang ${formatSingkat(segment.gap_target)} menuju Target`
-            : 'Target tercapai';
-
-        const gaugeArc = card.querySelector('[data-gauge-arc]');
-        gaugeArc.style.strokeDasharray = `${Math.min(100, Math.max(0, Number(segment.persen_pencapaian))) * 3.08} 308`;
-        card.querySelector('svg[aria-label]').setAttribute(
-            'aria-label',
-            `Pencapaian prognosis ${segment.segmen} ${formatPersen(segment.persen_pencapaian)}`,
-        );
-
-        const progressWidth = percentageOfTarget(segment.prognosis, segment.target_rkap);
-        const asIsWidth = percentageOfTarget(segment.as_is, segment.target_rkap);
-        card.querySelector('[data-prognosis-bar]').style.width = `${Math.min(100, Math.max(0, progressWidth))}%`;
-        card.querySelector('[data-asis-bar]').style.width = `${Math.min(100, Math.max(0, asIsWidth))}%`;
-
-        card.querySelectorAll('[data-tooltip-value]').forEach((element) => {
-            element.textContent = formatRupiah(segment[element.dataset.tooltipValue]);
-        });
-
-        applySegmentDisplayMode(card);
-    });
-
-    const total = summary.total;
-    const totalRow = document.querySelector('[data-summary-row="TOTAL"]');
-    if (totalRow) {
-        totalRow.querySelectorAll('[data-summary-value]').forEach((element) => {
-            const value = total[element.dataset.summaryValue];
-            element.textContent = element.dataset.summaryValue.startsWith('persen_')
-                ? formatPersen(value)
-                : formatRupiah(value);
-        });
-    }
-
-    summary.segments.forEach((segment) => {
         const row = document.querySelector(`[data-summary-row="${segment.segmen}"]`);
-        if (!row) {
-            return;
+        if (row) {
+            row.querySelectorAll('[data-summary-value]').forEach((el) => {
+                const key = el.dataset.summaryValue;
+                const val = segment[key];
+                el.textContent = key.startsWith('persen_') ? formatPersen(val) : formatSingkat(val);
+                if (!key.startsWith('persen_')) {
+                    el.title = formatRupiah(val);
+                }
+            });
         }
-
-        row.querySelectorAll('[data-summary-value]').forEach((element) => {
-            const value = segment[element.dataset.summaryValue];
-            element.textContent = element.dataset.summaryValue.startsWith('persen_')
-                ? formatPersen(value)
-                : formatRupiah(value);
-        });
     });
 
-    const monthlySummary = summary.monthly_summary;
-    if (monthlySummary) {
-        document.querySelectorAll('[data-monthly-total]').forEach((element) => {
-            element.textContent = formatRupiah(monthlySummary[element.dataset.monthlyTotal]);
+    const totalRow = document.querySelector('[data-summary-row="TOTAL"]');
+    if (totalRow && summary.total) {
+        totalRow.querySelectorAll('[data-summary-value]').forEach((el) => {
+            const key = el.dataset.summaryValue;
+            const val = summary.total[key];
+            el.textContent = key.startsWith('persen_') ? formatPersen(val) : formatSingkat(val);
+            if (!key.startsWith('persen_')) {
+                el.title = formatRupiah(val);
+            }
         });
-        document.querySelector('[data-monthly-achievement]').textContent = formatPersen(monthlySummary.achievement);
-        document.querySelector('[data-monthly-progress]').style.width = `${Math.min(100, Math.max(0, monthlySummary.achievement))}%`;
-        document.querySelector('[data-cutoff-summary]').textContent = monthlySummary.cutoff.month_name
-            ? `Realisasi LK terakhir tersedia sampai ${monthlySummary.cutoff.month_name} ${summary.year}. Kelengkapan bulan tersebut tidak dapat dipastikan dari kolom periode sumber.`
-            : `Belum ada realisasi LK untuk tahun ${summary.year}.`;
-        document.querySelector('[data-cutoff-detail]').textContent = monthlySummary.cutoff.month_name
-            ? `Cutoff berdasarkan bulan posting terakhir: ${monthlySummary.cutoff.month_name}. Recurring diproyeksikan untuk bulan setelah cutoff; status penuh/sebagian tidak tersedia dari kolom sumber.`
-            : 'Belum ada data realisasi; grafik menampilkan kondisi kosong dan proyeksi recurring jika tersedia.';
-        window.updateExecutiveMonthlyData?.(monthlySummary);
     }
 
-    const picker = document.getElementById('revenue-year-picker');
-    if (picker) {
-        picker.value = String(summary.year);
-        refreshExecutiveSales(summary.year);
-    }
-}
-
-function applySegmentDisplayMode(card) {
-    const isPercentage = card.dataset.displayMode === 'percentage';
-    card.querySelectorAll('[data-segment-metric]').forEach((element) => {
-        element.textContent = isPercentage ? formatPersen(element.dataset.percent) : formatRupiah(element.dataset.nominal);
-    });
-
-    const toggle = card.querySelector('[data-segment-toggle]');
-    toggle.setAttribute('aria-pressed', String(isPercentage));
-    toggle.setAttribute(
-        'aria-label',
-        `Tampilkan metrik ${card.dataset.segmentCard} dalam ${isPercentage ? 'Rupiah' : 'persentase'}`,
-    );
-}
-
-if (revenueDashboard && window.revenueSummary) {
-    document.querySelectorAll('[data-segment-card]').forEach((card) => {
-        const segment = window.revenueSummary.segments.find((row) => row.segmen === card.dataset.segmentCard);
-        if (!segment) {
-            return;
+    if (summary.monthly_summary) {
+        const ms = summary.monthly_summary;
+        document.querySelectorAll('[data-monthly-total]').forEach((el) => {
+            el.textContent = formatSingkat(ms[el.dataset.monthlyTotal]);
+            el.title = formatRupiah(ms[el.dataset.monthlyTotal]);
+        });
+        const achEl = document.querySelector('[data-monthly-achievement]');
+        const progEl = document.querySelector('[data-monthly-progress]');
+        if (achEl) achEl.textContent = formatPersen(ms.achievement);
+        if (progEl) progEl.style.width = `${Math.min(100, Math.max(0, ms.achievement))}%`;
+        const cutoffDetail = document.querySelector('[data-cutoff-detail]');
+        if (cutoffDetail) {
+            cutoffDetail.textContent = ms.cutoff?.month_name
+                ? `Realisasi LK terakhir tersedia sampai ${ms.cutoff.month_name} ${summary.year}. Bagian arsir adalah proyeksi recurring bulan setelah cutoff.`
+                : `Belum ada data realisasi LK untuk tahun ${summary.year}.`;
         }
+        executiveMonthlyController?.updateData(ms);
+    }
 
-        const gaugeArc = card.querySelector('[data-gauge-arc]');
-        gaugeArc.style.strokeDasharray = '0 308';
-        requestAnimationFrame(() => {
-            gaugeArc.style.strokeDasharray = `${Math.min(100, Math.max(0, Number(segment.persen_pencapaian))) * 3.08} 308`;
+    if (summary.segment_monthly_summaries) {
+        ['PUBLIK', 'PLN'].forEach((seg) => {
+            if (summary.segment_monthly_summaries[seg]) {
+                segmentMiniCharts[seg]?.updateData(summary.segment_monthly_summaries[seg]);
+            }
         });
+    }
 
-        card.querySelector('[data-segment-toggle]').addEventListener('click', () => {
-            card.dataset.displayMode = card.dataset.displayMode === 'nominal' ? 'percentage' : 'nominal';
-            applySegmentDisplayMode(card);
-        });
-    });
+    refreshExecutiveSales(summary.year);
+}
 
+if (revenueDashboard) {
     const yearPicker = document.getElementById('revenue-year-picker');
     yearPicker?.addEventListener('change', async () => {
         const skeleton = document.getElementById('revenue-loading');
@@ -1261,9 +1203,9 @@ if (revenueDashboard && window.revenueSummary) {
         url.searchParams.set('year', yearPicker.value);
 
         revenueDashboard.setAttribute('aria-busy', 'true');
-        skeleton.classList.remove('hidden');
-        content.classList.add('hidden');
-        error.classList.add('hidden');
+        skeleton?.classList.remove('hidden');
+        content?.classList.add('hidden');
+        error?.classList.add('hidden');
 
         try {
             const response = await fetch(url, {
@@ -1273,18 +1215,185 @@ if (revenueDashboard && window.revenueSummary) {
             if (!response.ok) {
                 throw new Error(response.status === 422 ? 'Tahun yang dipilih tidak valid.' : 'Ringkasan pendapatan gagal dimuat.');
             }
-
             const summary = await response.json();
             updateRevenueSummary(summary);
             window.revenueSummary = summary;
             window.history.replaceState({}, '', `${window.location.pathname}?tahun=${encodeURIComponent(summary.year)}`);
+            toast(`Data tahun ${summary.year} berhasil dimuat.`, 'info');
         } catch (exception) {
-            error.textContent = exception.message;
-            error.classList.remove('hidden');
+            if (error) {
+                error.textContent = exception.message;
+                error.classList.remove('hidden');
+            }
         } finally {
             revenueDashboard.setAttribute('aria-busy', 'false');
-            skeleton.classList.add('hidden');
-            content.classList.remove('hidden');
+            skeleton?.classList.add('hidden');
+            content?.classList.remove('hidden');
         }
     });
+}
+
+/* =========================================================================
+   Admin Upload Excel Dropzone & Loading State
+   ========================================================================= */
+const uploadForm = document.querySelector('[data-upload-form]');
+if (uploadForm) {
+    const fileInput = uploadForm.querySelector('#file');
+    const dropzone = uploadForm.querySelector('[data-dropzone]');
+    const fileCard = uploadForm.querySelector('[data-file-card]');
+    const fileNameEl = uploadForm.querySelector('[data-file-name]');
+    const fileSizeEl = uploadForm.querySelector('[data-file-size]');
+    const removeBtn = uploadForm.querySelector('[data-remove-file]');
+    const clientErr = uploadForm.querySelector('[data-file-client-error]');
+    const submitBtn = uploadForm.querySelector('[data-upload-submit]');
+
+    const formatBytes = (bytes) => (bytes < 1048576 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1048576).toFixed(2)} MB`);
+
+    const applyFile = (file) => {
+        if (clientErr) {
+            clientErr.textContent = '';
+            clientErr.classList.add('hidden');
+        }
+        if (file && !/\.(xlsx|xls)$/i.test(file.name)) {
+            if (fileInput) fileInput.value = '';
+            if (clientErr) {
+                clientErr.textContent = `Format file "${file.name}" tidak didukung. Gunakan .xlsx atau .xls.`;
+                clientErr.classList.remove('hidden');
+            }
+            fileCard?.classList.add('hidden');
+            dropzone?.classList.remove('hidden');
+            return;
+        }
+        if (file && file.size > 100 * 1024 * 1024) {
+            if (fileInput) fileInput.value = '';
+            if (clientErr) {
+                clientErr.textContent = 'Ukuran file melebihi batas maksimal 100 MB.';
+                clientErr.classList.remove('hidden');
+            }
+            fileCard?.classList.add('hidden');
+            dropzone?.classList.remove('hidden');
+            return;
+        }
+        if (file) {
+            if (fileNameEl) fileNameEl.textContent = file.name;
+            if (fileSizeEl) fileSizeEl.textContent = `${formatBytes(file.size)} · siap diimpor`;
+            fileCard?.classList.remove('hidden');
+            dropzone?.classList.add('hidden');
+        } else {
+            fileCard?.classList.add('hidden');
+            dropzone?.classList.remove('hidden');
+        }
+    };
+
+    fileInput?.addEventListener('change', () => applyFile(fileInput.files?.[0] ?? null));
+    removeBtn?.addEventListener('click', () => {
+        if (fileInput) fileInput.value = '';
+        applyFile(null);
+    });
+
+    if (dropzone) {
+        ['dragenter', 'dragover'].forEach((ev) => {
+            dropzone.addEventListener(ev, (event) => {
+                event.preventDefault();
+                dropzone.classList.add('border-brand', 'bg-soft/40');
+            });
+        });
+        ['dragleave', 'drop'].forEach((ev) => {
+            dropzone.addEventListener(ev, (event) => {
+                event.preventDefault();
+                dropzone.classList.remove('border-brand', 'bg-soft/40');
+            });
+        });
+        dropzone.addEventListener('drop', (event) => {
+            const dropped = event.dataTransfer?.files?.[0] ?? null;
+            if (dropped && fileInput) {
+                const dt = new DataTransfer();
+                dt.items.add(dropped);
+                fileInput.files = dt.files;
+                applyFile(dropped);
+            }
+        });
+    }
+
+    uploadForm.addEventListener('submit', () => {
+        if (!submitBtn) return;
+        submitBtn.disabled = true;
+        submitBtn.querySelector('[data-upload-label]')?.classList.add('hidden');
+        submitBtn.querySelector('[data-upload-loading]')?.classList.remove('hidden');
+    });
+}
+
+/* =========================================================================
+   Admin Riwayat Upload Detail Modal
+   ========================================================================= */
+document.querySelectorAll('[data-batch-detail]').forEach((button) => {
+    button.addEventListener('click', () => {
+        let batch;
+        try {
+            batch = JSON.parse(button.dataset.batchDetail || '{}');
+        } catch {
+            return;
+        }
+
+        const sheets = Object.entries(batch.rows_stored || {});
+        const sheetRows = sheets.map(([sheet, count]) => {
+            const read = batch.rows_read?.[sheet] ?? count;
+            const skippedObj = batch.rows_skipped?.[sheet] ?? {};
+            const skipped = typeof skippedObj === 'object'
+                ? Object.values(skippedObj).reduce((acc, v) => acc + Number(v || 0), 0)
+                : Number(skippedObj || 0);
+            const totals = Object.entries(batch.sheet_totals?.[sheet] || {})
+                .map(([col, val]) => `<p class="text-[11px] text-muted">${escapeHtml(col.replace(/_/g, ' '))}: <b class="num text-ink">${formatRupiah(val)}</b></p>`)
+                .join('');
+
+            return `
+                <div class="rounded-xl border border-line bg-ice/40 p-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs font-bold text-ink">${escapeHtml(sheet)}</p>
+                        <span class="num text-[11px] text-muted">${Number(count).toLocaleString('id-ID')} tersimpan · ${skipped.toLocaleString('id-ID')} dilewati (dibaca ${Number(read).toLocaleString('id-ID')})</span>
+                    </div>
+                    ${totals ? `<div class="mt-1.5 space-y-0.5">${totals}</div>` : ''}
+                </div>`;
+        }).join('');
+
+        const anomaliesHtml = batch.anomalies && Object.keys(batch.anomalies).length > 0
+            ? `<div class="mt-4">
+                    <p class="text-xs font-semibold text-amber-800">Catatan Anomali</p>
+                    <pre class="mt-1.5 max-h-48 overflow-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">${escapeHtml(JSON.stringify(batch.anomalies, null, 2))}</pre>
+               </div>`
+            : '';
+
+        openModal({
+            title: 'Detail Riwayat Upload',
+            subtitle: `${batch.source_filename} · ${batch.created_at}`,
+            size: 'lg',
+            body: `
+                <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ice/60 p-4">
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-bold text-ink">${escapeHtml(batch.source_filename)}</p>
+                        <p class="mt-0.5 text-xs text-muted">Pengunggah: ${escapeHtml(batch.importer || '—')}</p>
+                    </div>
+                    <span class="badge ${batch.status === 'completed' ? 'badge-success' : 'badge-danger'}">${batch.status === 'completed' ? 'Berhasil' : 'Gagal'}</span>
+                </div>
+                <div class="mt-4 space-y-2.5">${sheetRows || '<p class="text-xs text-muted">Tidak ada rincian sheet.</p>'}</div>
+                ${anomaliesHtml}`,
+            footer: '<button type="button" class="btn btn-primary" data-modal-close>Tutup</button>',
+        });
+    });
+});
+
+/* =========================================================================
+   Admin Target RKAP Live Rupiah Preview
+   ========================================================================= */
+const targetNominalInput = document.getElementById('target_nominal');
+const targetNominalHint = document.getElementById('target-nominal-hint');
+if (targetNominalInput && targetNominalHint) {
+    const syncTargetHint = () => {
+        const val = Number(targetNominalInput.value);
+        targetNominalHint.textContent = Number.isFinite(val) && val > 0
+            ? `${formatRupiah(val)} · ${formatSingkat(val)}`
+            : 'Masukkan nominal target dalam Rupiah';
+    };
+    targetNominalInput.addEventListener('input', syncTargetHint);
+    syncTargetHint();
 }

@@ -10,6 +10,7 @@ use App\Models\PlnAktif;
 use App\Models\PublikAktif;
 use App\Models\SalesPerformance;
 use App\Models\SoOpen;
+use App\Support\CanonicalSales;
 use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -50,8 +51,8 @@ class SalesPerformanceService
         }
 
         $sales = [];
-        foreach (config('excel_mapping.canonical_sales', []) as $name) {
-            $sales[Str::upper(trim($name))] = $this->emptyRow($name);
+        foreach (CanonicalSales::all() as $name) {
+            $sales[CanonicalSales::normalize($name)] = $this->emptyRow($name);
         }
 
         if ($filters['frekuensi'] === 'mingguan') {
@@ -292,7 +293,7 @@ class SalesPerformanceService
             ->when($filters['sales'] !== null, fn (Builder $query) => $query->where('sales', $filters['sales']))
             ->when($filters['sales'] === null, fn (Builder $query) => $query->whereIn(
                 'sales',
-                array_map(static fn (string $name): string => Str::upper(trim($name)), config('excel_mapping.canonical_sales', [])),
+                CanonicalSales::all(),
             ))
             ->select('bulan')
             ->selectRaw('SUM(grand_total) AS total')
@@ -331,7 +332,7 @@ class SalesPerformanceService
             ->when($filters['sales'] !== null, fn (Builder $query) => $query->where('sales.nama_sales', $filters['sales']))
             ->when($filters['sales'] === null, fn (Builder $query) => $query->whereIn(
                 'sales.nama_sales',
-                array_map(static fn (string $name): string => Str::upper(trim($name)), config('excel_mapping.canonical_sales', [])),
+                CanonicalSales::all(),
             ))
             ->select('sales_performances.bulan', 'sales_performances.minggu_ke')
             ->selectRaw('SUM(sales_performances.realisasi) AS total')

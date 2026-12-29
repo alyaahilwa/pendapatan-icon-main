@@ -7,6 +7,7 @@ use App\Models\LkTransaction;
 use App\Models\PlnAktif;
 use App\Models\PotensiPublik;
 use App\Models\PublikAktif;
+use App\Models\SalesAlias;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -15,12 +16,19 @@ class RoleAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_dashboard_requires_login_and_pimpinan_can_view_json_metrics(): void
+    public function test_dashboard_is_accessible_to_guest_viewers_and_admin_pages_require_login(): void
     {
-        $this->get('/')->assertRedirect(route('login'));
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Executive Summary')
+            ->assertSee('Login Admin')
+            ->assertSee('viewer-navbar', false)
+            ->assertDontSee('id="primary-sidebar"', false);
 
-        $this->actingAs(User::factory()->create(['role' => 'pimpinan']))
-            ->getJson('/dashboard/data')
+        $this->get('/admin/upload-excel')->assertRedirect(route('login'));
+        $this->get('/kelola-data')->assertRedirect(route('login'));
+
+        $this->getJson('/dashboard/data')
             ->assertOk()
             ->assertJsonStructure([
                 'filters' => ['tahun', 'frekuensi', 'segmen'],
@@ -100,6 +108,35 @@ class RoleAccessTest extends TestCase
         $this->assertDatabaseHas('app_settings', ['key' => 'co_retention_pct', 'value' => '85']);
         $this->assertDatabaseHas('app_settings', ['key' => 'nr_probability_pct', 'value' => '75']);
         $this->assertDatabaseHas('app_settings', ['key' => 'pipeline_value_column', 'value' => 'harga_baru']);
+    }
+
+    public function test_admin_can_add_and_delete_canonical_sales_names(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->post('/admin/kelola-data/sales', [
+            'nama_sales' => '  Budi   Santoso ',
+            'pic' => 'SBU Sumbagsel',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseHas('sales_aliases', [
+            'alias' => 'BUDI SANTOSO',
+            'nama_kanonis' => 'BUDI SANTOSO',
+            'pic' => 'SBU Sumbagsel',
+            'aktif' => true,
+        ]);
+
+        $this->getJson('/api/sales-performance')
+            ->assertOk()
+            ->assertJsonFragment(['nama_sales' => 'BUDI SANTOSO']);
+
+        $record = SalesAlias::query()->where('alias', 'BUDI SANTOSO')->firstOrFail();
+
+        $this->delete('/admin/kelola-data/sales/'.$record->id)
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('sales_aliases', ['alias' => 'BUDI SANTOSO']);
     }
 
     public function test_only_admin_can_use_preview_mode_and_pimpinan_cannot_see_admin_switcher(): void
@@ -182,14 +219,14 @@ class RoleAccessTest extends TestCase
             ->assertSee('Top Unit / Entitas PLN')
             ->assertSee('UNIT PLN TEST')
             ->assertSee('PA-PLN-1')
-            ->assertSee('Estimasi CO PLN 2027')
-            ->assertDontSee('Potensi NR Publik 2027');
+            ->assertSee('ESTIMASI CO PLN 2027 (RP)')
+            ->assertDontSee('POTENSI NR PUBLIK 2027 (RP)');
 
         $this->get('/segmen/publik')
             ->assertOk()
             ->assertSee('Project Publik Test')
-            ->assertSee('Potensi NR Publik 2027')
-            ->assertSee('Total Proyeksi Publik 2027')
+            ->assertSee('POTENSI NR PUBLIK 2027 (RP)')
+            ->assertSee('TOTAL PROYEKSI PUBLIK 2027 (RP)')
             ->assertSee('Prospecting')
             ->assertDontSee('Top Unit / Entitas PLN');
     }

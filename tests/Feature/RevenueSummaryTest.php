@@ -86,13 +86,13 @@ class RevenueSummaryTest extends TestCase
             ->assertJsonPath('summary_cards.total_proyeksi_publik_2027', null);
     }
 
-    public function test_summary_api_requires_authentication_and_valid_year(): void
+    public function test_summary_api_allows_guest_viewer_and_validates_year(): void
     {
         $this->getJson('/api/v1/revenue-summary')
-            ->assertUnauthorized();
+            ->assertOk()
+            ->assertJsonStructure(['year', 'summary_cards', 'segments', 'total', 'monthly_summary', 'segment_monthly_summaries']);
 
-        $this->actingAs(User::factory()->create(['role' => 'pimpinan']))
-            ->getJson('/api/v1/revenue-summary?year=1800')
+        $this->getJson('/api/v1/revenue-summary?year=1800')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('year');
     }
@@ -103,12 +103,12 @@ class RevenueSummaryTest extends TestCase
 
         $this->get('/?tahun=2026')
             ->assertOk()
-            ->assertSee('REALISASI & PROGNOSA PENDAPATAN GABUNGAN')
-            ->assertSee('TARGET PUBLIK 2026 (RP)')
+            ->assertSee('Executive Summary')
+            ->assertSee('TARGET GABUNGAN 2026 (RP)')
             ->assertSee('ESTIMASI CO 2027 / SETAHUN (RP)')
-            ->assertSee('SEGMEN PLN')
-            ->assertSee('SEGMEN PUBLIK')
-            ->assertSee('REKAPITULASI GABUNGAN (TOTAL)')
+            ->assertSee('Segmen PLN')
+            ->assertSee('Segmen Publik')
+            ->assertSee('Rekapitulasi Gabungan (Total)')
             ->assertSee('Sales Performance')
             ->assertSee('Top 5 Sales')
             ->assertSee('/api/v1/revenue-summary');

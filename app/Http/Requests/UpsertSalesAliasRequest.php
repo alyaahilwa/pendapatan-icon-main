@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\CanonicalSales;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,7 @@ class UpsertSalesAliasRequest extends FormRequest
     {
         return [
             'alias' => ['required', 'string', 'max:150'],
-            'nama_kanonis' => ['required', 'string', Rule::in(config('excel_mapping.canonical_sales', []))],
+            'nama_kanonis' => ['required', 'string', Rule::in(CanonicalSales::all())],
             'pic' => ['nullable', 'string', 'max:150'],
         ];
     }

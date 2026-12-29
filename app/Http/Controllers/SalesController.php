@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SalesFilterRequest;
 use App\Services\DashboardMetricService;
 use App\Services\SalesPerformanceService;
+use App\Support\CanonicalSales;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
@@ -28,7 +29,7 @@ class SalesController extends Controller
             'filters' => $filters,
             'years' => $dashboard->availableYears(),
             'months' => self::MONTHS,
-            'salesOptions' => config('excel_mapping.canonical_sales', []),
+            'salesOptions' => CanonicalSales::all(),
             ...$performance,
         ]);
     }

@@ -1,61 +1,130 @@
 @extends('layouts.app')
 
 @section('title', 'Riwayat Upload')
+@section('breadcrumb', 'Riwayat Upload')
 @section('page-heading', 'Riwayat Upload')
 
 @section('content')
-    <section class="panel overflow-hidden">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-                <h2 class="text-xl font-bold text-slate-900">Riwayat impor workbook</h2>
-                <p class="mt-1 text-sm text-slate-600">Status batch, rekonsiliasi per sheet, dan anomali yang ditemukan.</p>
-            </div>
-            <a href="{{ route('admin.upload.index') }}" class="rounded-xl bg-[#005EB8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#004b93]">Upload workbook</a>
+    @php
+        $items = $batches->getCollection();
+        $completedCount = $items->where('status', 'completed')->count();
+        $failedCount = $items->where('status', '!=', 'completed')->count();
+        $storedRows = $items->where('status', 'completed')->sum(fn ($b) => array_sum($b->rows_stored ?? $b->row_counts ?? []));
+    @endphp
+
+    <section class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+            <h2 class="text-xl font-extrabold text-ink">Riwayat impor workbook</h2>
+            <p class="text-sm text-muted">Log seluruh file Excel yang pernah diunggah, status batch, rekonsiliasi per sheet, dan anomali.</p>
         </div>
-        <div class="overflow-x-auto">
-            <table class="data-table min-w-[900px]">
+        <a href="{{ route('admin.upload.index') }}" class="btn btn-primary w-fit">
+            <x-icon name="upload" class="size-4" />
+            Upload Workbook
+        </a>
+    </section>
+
+    <section class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <div class="card flex items-center gap-3.5 p-4">
+            <span class="grid size-10 place-items-center rounded-xl bg-ice text-brand-700"><x-icon name="upload" class="size-5" /></span>
+            <div class="min-w-0">
+                <p class="text-xs text-muted">Total Upload (Halaman)</p>
+                <p class="num truncate text-lg font-bold text-ink">{{ number_format($items->count()) }}</p>
+            </div>
+        </div>
+        <div class="card flex items-center gap-3.5 p-4">
+            <span class="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><x-icon name="circle-check" class="size-5" /></span>
+            <div class="min-w-0">
+                <p class="text-xs text-muted">Berhasil</p>
+                <p class="num truncate text-lg font-bold text-ink">{{ number_format($completedCount) }}</p>
+            </div>
+        </div>
+        <div class="card flex items-center gap-3.5 p-4">
+            <span class="grid size-10 place-items-center rounded-xl bg-rose-50 text-rose-600"><x-icon name="circle-x" class="size-5" /></span>
+            <div class="min-w-0">
+                <p class="text-xs text-muted">Gagal</p>
+                <p class="num truncate text-lg font-bold text-ink">{{ number_format($failedCount) }}</p>
+            </div>
+        </div>
+        <div class="card flex items-center gap-3.5 p-4">
+            <span class="grid size-10 place-items-center rounded-xl bg-soft/60 text-brand-700"><x-icon name="database" class="size-5" /></span>
+            <div class="min-w-0">
+                <p class="text-xs text-muted">Baris Tersimpan</p>
+                <p class="num truncate text-lg font-bold text-ink">{{ number_format($storedRows) }}</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="card overflow-hidden">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Log Historis Upload</h3>
+                <p class="card-sub">Urut dari unggahan terbaru</p>
+            </div>
+        </div>
+        <div class="scrollbar-thin overflow-x-auto">
+            <table class="table-base min-w-[920px]">
                 <thead>
-                    <tr><th>File</th><th>Waktu</th><th>Pengunggah</th><th>Status</th><th>Tersimpan</th><th>Dilewati</th><th>Rincian</th></tr>
+                    <tr>
+                        <th>Nama File</th>
+                        <th>Tanggal Upload</th>
+                        <th>Pengunggah</th>
+                        <th>Status</th>
+                        <th class="text-right">Tersimpan</th>
+                        <th class="text-right">Dilewati</th>
+                        <th class="text-center">Aksi</th>
+                    </tr>
                 </thead>
                 <tbody>
                     @forelse($batches as $batch)
+                        @php
+                            $stored = array_sum($batch->rows_stored ?? $batch->row_counts ?? []);
+                            $skipped = collect($batch->rows_skipped ?? [])->flatten()->sum();
+                            $modalPayload = [
+                                'source_filename' => $batch->source_filename,
+                                'created_at' => $batch->created_at?->format('d/m/Y H:i') ?? '—',
+                                'importer' => $batch->importer?->name ?? '—',
+                                'status' => $batch->status,
+                                'rows_read' => $batch->rows_read ?? [],
+                                'rows_stored' => $batch->rows_stored ?? $batch->row_counts ?? [],
+                                'rows_skipped' => $batch->rows_skipped ?? [],
+                                'sheet_totals' => $batch->sheet_totals ?? [],
+                                'anomalies' => $batch->anomalies ?? [],
+                            ];
+                        @endphp
                         <tr>
-                            <td class="max-w-xs truncate font-medium text-slate-900">{{ $batch->source_filename }}</td>
-                            <td class="whitespace-nowrap">{{ $batch->created_at?->format('d/m/Y H:i') ?? '—' }}</td>
+                            <td>
+                                <div class="flex items-center gap-3">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ $batch->status === 'completed' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600' }}">
+                                        <x-icon :name="$batch->status === 'completed' ? 'file-spreadsheet' : 'file-x'" class="size-4" />
+                                    </span>
+                                    <span class="max-w-xs truncate font-semibold text-ink" title="{{ $batch->source_filename }}">{{ $batch->source_filename }}</span>
+                                </div>
+                            </td>
+                            <td class="num whitespace-nowrap text-muted">{{ $batch->created_at?->format('d/m/Y H:i') ?? '—' }}</td>
                             <td>{{ $batch->importer?->name ?? '—' }}</td>
                             <td>
-                                <span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $batch->status === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">
+                                <span class="badge {{ $batch->status === 'completed' ? 'badge-success' : 'badge-danger' }}">
+                                    <x-icon :name="$batch->status === 'completed' ? 'circle-check' : 'circle-x'" class="size-3" />
                                     {{ $batch->status === 'completed' ? 'Berhasil' : 'Gagal' }}
                                 </span>
                             </td>
-                            <td>{{ number_format(array_sum($batch->rows_stored ?? $batch->row_counts ?? [])) }}</td>
-                            <td>{{ number_format(collect($batch->rows_skipped ?? [])->flatten()->sum()) }}</td>
-                            <td>
-                                <details>
-                                    <summary class="cursor-pointer font-semibold text-blue-800">Lihat</summary>
-                                    <div class="mt-2 min-w-[320px] space-y-2 text-xs">
-                                        @foreach($batch->rows_stored ?? $batch->row_counts ?? [] as $sheet => $count)
-                                            <p><strong>{{ $sheet }}</strong>: {{ number_format($count) }} tersimpan,
-                                                {{ number_format(collect($batch->rows_skipped[$sheet] ?? [])->sum()) }} dilewati,
-                                                dibaca {{ number_format($batch->rows_read[$sheet] ?? $count) }}.</p>
-                                            @foreach($batch->sheet_totals[$sheet] ?? [] as $column => $amount)
-                                                <p class="pl-3 text-slate-600">{{ str_replace('_', ' ', $column) }}: {{ \App\Support\Currency::format($amount) }}</p>
-                                            @endforeach
-                                        @endforeach
-                                        @if($batch->anomalies)
-                                            <p class="font-semibold text-amber-800">Anomali</p>
-                                            <pre class="max-w-xl overflow-x-auto whitespace-pre-wrap rounded-lg bg-amber-50 p-2 text-amber-900">{{ json_encode($batch->anomalies, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) }}</pre>
-                                        @endif
-                                    </div>
-                                </details>
+                            <td class="num text-right font-semibold">{{ number_format($stored) }}</td>
+                            <td class="num text-right text-muted">{{ number_format($skipped) }}</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-outline btn-sm" data-batch-detail="{{ json_encode($modalPayload) }}">
+                                    <x-icon name="eye" class="size-3.5" />
+                                    Lihat Detail
+                                </button>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-8 text-center text-slate-600">Belum ada riwayat upload.</td></tr>
+                        <tr><td colspan="7" class="py-10 text-center text-sm text-muted">Belum ada riwayat upload.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="mt-5">{{ $batches->links() }}</div>
+        @if($batches->hasPages())
+            <div class="border-t border-line px-5 py-4">{{ $batches->links() }}</div>
+        @endif
     </section>
 @endsection

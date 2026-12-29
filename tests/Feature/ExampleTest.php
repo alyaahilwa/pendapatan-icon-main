@@ -9,8 +9,9 @@ class ExampleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_is_redirected_to_login(): void
+    public function test_guest_can_view_dashboard_and_admin_route_redirects_to_login(): void
     {
-        $this->get('/')->assertRedirect(route('login'));
+        $this->get('/')->assertOk();
+        $this->get('/admin/upload-excel')->assertRedirect(route('login'));
     }
 }
