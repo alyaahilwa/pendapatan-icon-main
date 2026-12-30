@@ -395,6 +395,27 @@ if (window.revenueSummary?.segment_monthly_summaries) {
     });
 }
 
+document.querySelectorAll('[data-seg-tab]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const segKey = button.dataset.segTab;
+        const target = button.dataset.segTarget;
+        document.querySelectorAll(`[data-seg-tab="${segKey}"]`).forEach((tab) => {
+            const active = tab.dataset.segTarget === target;
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-selected', String(active));
+        });
+        const capaianPanel = document.querySelector(`[data-seg-panel="${segKey}-capaian"]`);
+        const trenPanel = document.querySelector(`[data-seg-panel="${segKey}-tren"]`);
+        capaianPanel?.classList.toggle('hidden', target !== 'capaian');
+        trenPanel?.classList.toggle('hidden', target !== 'tren');
+        trenPanel?.classList.toggle('flex', target === 'tren');
+
+        if (target === 'tren') {
+            requestAnimationFrame(() => segmentMiniCharts[segKey]?.chart?.resize());
+        }
+    });
+});
+
 /* =========================================================================
    Segment Page Monthly Chart & CO Breakdown Charts
    ========================================================================= */
@@ -871,15 +892,23 @@ function updateExecutiveSales(data) {
             'bg-ice text-muted',
         ];
 
+        const salesIndexUrl = topSalesList.dataset.salesIndexUrl || '/sales';
+        const activeYear = document.getElementById('revenue-year-picker')?.value
+            ?? executiveSalesSection?.dataset.year
+            ?? '';
+
         const createSalesRow = (row, rank, selected, positionLabel = null) => {
             const item = document.createElement('li');
             item.className = 'py-2.5 first:pt-0 last:pb-0';
+
+            const rowWrap = document.createElement('div');
+            rowWrap.className = 'flex items-center gap-1.5';
 
             const button = document.createElement('button');
             button.type = 'button';
             button.dataset.executiveTopSalesName = row.nama_sales;
             button.setAttribute('aria-pressed', String(selected));
-            button.className = `flex w-full items-center gap-3 rounded-xl p-2 text-left transition ${
+            button.className = `flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left transition ${
                 selected ? 'bg-ice ring-1 ring-brand/40' : 'hover:bg-ice/60'
             }`;
 
@@ -924,7 +953,19 @@ function updateExecutiveSales(data) {
             amounts.append(opt, asIs);
 
             button.append(rankBadge, avatar, details, amounts);
-            item.append(button);
+
+            const detailLink = document.createElement('a');
+            const detailUrl = new URL(salesIndexUrl, window.location.origin);
+            if (activeYear) detailUrl.searchParams.set('tahun', activeYear);
+            detailUrl.searchParams.set('sales', row.nama_sales);
+            detailLink.href = detailUrl.toString();
+            detailLink.title = `Buka laporan detail ${row.nama_sales}`;
+            detailLink.setAttribute('aria-label', `Buka laporan detail ${row.nama_sales}`);
+            detailLink.className = 'grid size-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ice hover:text-brand-700';
+            detailLink.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>';
+
+            rowWrap.append(button, detailLink);
+            item.append(rowWrap);
             return item;
         };
 
@@ -1124,7 +1165,7 @@ function updateRevenueSummary(summary) {
         targetDesc.title = `Publik ${formatRupiah(cardValues.target_publik)} + PLN ${formatRupiah(cardValues.target_pln)}`;
     }
 
-    // Update Segment Breakdown Cards
+    // Update Segment Breakdown Cards (Metrics + Gauge + Progress Bars)
     (summary.segments || []).forEach((segment) => {
         const card = document.querySelector(`[data-segment-card="${segment.segmen}"]`);
         if (card) {
@@ -1136,6 +1177,39 @@ function updateRevenueSummary(summary) {
                     el.title = formatRupiah(val);
                 }
             });
+
+            const progEl = card.querySelector('[data-segment-prognosis]');
+            if (progEl) {
+                progEl.textContent = formatSingkat(segment.prognosis);
+                progEl.title = formatRupiah(segment.prognosis);
+            }
+            const gapEl = card.querySelector('[data-segment-gap]');
+            if (gapEl) {
+                gapEl.textContent = Number(segment.gap_target) > 0
+                    ? `Kurang ${formatSingkat(segment.gap_target)} menuju Target RKAP`
+                    : 'Target RKAP tercapai';
+            }
+            const targetLabel = card.querySelector('[data-segment-target-label]');
+            if (targetLabel) {
+                targetLabel.textContent = formatRupiah(segment.target_rkap);
+            }
+            const gaugeVal = card.querySelector('[data-gauge-value]');
+            const gaugeArc = card.querySelector('[data-gauge-arc]');
+            const pctVal = Math.min(100, Math.max(0, Number(segment.persen_pencapaian) || 0));
+            if (gaugeVal) gaugeVal.textContent = formatPersen(segment.persen_pencapaian);
+            if (gaugeArc) gaugeArc.style.strokeDasharray = `${(pctVal * 3.08).toFixed(2)} 308`;
+
+            const targetNum = Number(segment.target_rkap) || 0;
+            const progBar = card.querySelector('[data-prognosis-bar]');
+            const asIsBar = card.querySelector('[data-asis-bar]');
+            if (progBar) {
+                const w = targetNum > 0 ? Math.min(100, Math.max(0, (Number(segment.prognosis) / targetNum) * 100)) : 0;
+                progBar.style.width = `${w.toFixed(2)}%`;
+            }
+            if (asIsBar) {
+                const w = targetNum > 0 ? Math.min(100, Math.max(0, (Number(segment.as_is) / targetNum) * 100)) : 0;
+                asIsBar.style.width = `${w.toFixed(2)}%`;
+            }
         }
 
         const row = document.querySelector(`[data-summary-row="${segment.segmen}"]`);

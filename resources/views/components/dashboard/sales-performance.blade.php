@@ -205,7 +205,7 @@
             ];
         @endphp
 
-        <ol class="flex-1 divide-y divide-line px-5 py-3" data-executive-top-sales>
+        <ol class="flex-1 divide-y divide-line px-5 py-3" data-executive-top-sales data-sales-index-url="{{ route('sales.index') }}">
             @forelse($salesPerformance['topSales'] as $salesRow)
                 @php
                     $parts = preg_split('/\s+/', trim($salesRow['nama_sales']), -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -218,25 +218,35 @@
                     $isSelected = $selectedSales === $salesRow['nama_sales'];
                 @endphp
                 <li class="py-2.5 first:pt-0 last:pb-0">
-                    <button
-                        type="button"
-                        data-executive-top-sales-name="{{ $salesRow['nama_sales'] }}"
-                        aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
-                        class="flex w-full items-center gap-3 rounded-xl p-2 text-left transition {{ $isSelected ? 'bg-ice ring-1 ring-brand/40' : 'hover:bg-ice/60' }}"
-                    >
-                        <span class="grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold {{ $rankClasses[$loop->index] ?? 'bg-ice text-muted' }}">{{ $loop->iteration }}</span>
-                        <span class="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700" aria-hidden="true">{{ $initials }}</span>
-                        <span class="min-w-0 flex-1">
-                            <span class="block truncate text-sm font-semibold text-ink">{{ $salesRow['nama_sales'] }}</span>
-                            <span class="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ice" aria-hidden="true">
-                                <span class="block h-full rounded-full bg-gradient-to-r from-brand to-[#4DBFD0]" style="width: {{ number_format($progressWidth, 2, '.', '') }}%"></span>
+                    <div class="flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            data-executive-top-sales-name="{{ $salesRow['nama_sales'] }}"
+                            aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
+                            class="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left transition {{ $isSelected ? 'bg-ice ring-1 ring-brand/40' : 'hover:bg-ice/60' }}"
+                        >
+                            <span class="grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold {{ $rankClasses[$loop->index] ?? 'bg-ice text-muted' }}">{{ $loop->iteration }}</span>
+                            <span class="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700" aria-hidden="true">{{ $initials }}</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-sm font-semibold text-ink">{{ $salesRow['nama_sales'] }}</span>
+                                <span class="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ice" aria-hidden="true">
+                                    <span class="block h-full rounded-full bg-gradient-to-r from-brand to-[#4DBFD0]" style="width: {{ number_format($progressWidth, 2, '.', '') }}%"></span>
+                                </span>
                             </span>
-                        </span>
-                        <span class="num shrink-0 text-right">
-                            <span class="block text-sm font-bold text-ink" title="{{ \App\Support\Currency::format($salesRow['optimism']) }}">{{ \App\Support\Currency::formatShort($salesRow['optimism']) }}</span>
-                            <span class="block text-[10px] text-muted">As Is {{ \App\Support\Currency::formatShort($salesRow['as_is']) }}</span>
-                        </span>
-                    </button>
+                            <span class="num shrink-0 text-right">
+                                <span class="block text-sm font-bold text-ink" title="{{ \App\Support\Currency::format($salesRow['optimism']) }}">{{ \App\Support\Currency::formatShort($salesRow['optimism']) }}</span>
+                                <span class="block text-[10px] text-muted">As Is {{ \App\Support\Currency::formatShort($salesRow['as_is']) }}</span>
+                            </span>
+                        </button>
+                        <a
+                            href="{{ route('sales.index', ['tahun' => $year, 'sales' => $salesRow['nama_sales']]) }}"
+                            title="Buka laporan detail {{ $salesRow['nama_sales'] }}"
+                            aria-label="Buka laporan detail {{ $salesRow['nama_sales'] }}"
+                            class="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ice hover:text-brand-700"
+                        >
+                            <x-icon name="arrow-up-right" class="size-4" />
+                        </a>
+                    </div>
                 </li>
             @empty
                 <li class="py-8 text-center text-sm text-muted">Belum ada data sales pada periode ini.</li>

@@ -125,6 +125,17 @@ class DashboardMetricService
                 );
             }
 
+            $monthlyData = $this->monthlySummary($year, $segment);
+            $monthlySeries = [];
+            foreach ($monthlyData['labels'] as $idx => $label) {
+                $monthlySeries[] = [
+                    'label' => $label,
+                    'actual' => $monthlyData['actuals'][$idx] ?? 0,
+                    'recurring' => $monthlyData['recurring'][$idx] ?? 0,
+                    'projection' => $monthlyData['projection'][$idx] ?? 0,
+                ];
+            }
+
             $segments[] = [
                 'segmen' => $segment,
                 'realisasi_2026' => (string) $row['realisasi'],
@@ -138,6 +149,7 @@ class DashboardMetricService
                 'persen_pencapaian' => $row['persen_pencapaian'],
                 'gap_target' => $gap,
                 'relative_percentages' => $percentages,
+                'monthly' => $monthlySeries,
             ];
         }
 

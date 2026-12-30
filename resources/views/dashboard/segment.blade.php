@@ -100,7 +100,7 @@
                 icon="file-check"
                 tone="sky"
                 badge="pipeline"
-                :sub="'BAA Open '.\App\Support\Currency::formatShort($metric['baa_open']).' · SO Open '.\App\Support\Currency::formatShort($metric['so_open'])"
+                :sub="'BAA Open '.\App\Support\Currency::formatShort($metric['baa_open']).' ('.$details['baa_open']->count().' proyek) · SO Open '.\App\Support\Currency::formatShort($metric['so_open']).' ('.$details['so_open']->count().' proyek)'"
             />
             <x-kpi-card
                 :label="'ESTIMASI CO PLN '.$projectionYear.' (RP)'"
