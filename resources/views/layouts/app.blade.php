@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23FFED00'/%3E%3Cg fill='none' stroke='%2300A2E9' stroke-width='5.5' stroke-linecap='round'%3E%3Cpath d='M10 22 Q18 16 26 22 T42 22 T54 22'/%3E%3Cpath d='M10 34 Q18 28 26 34 T42 34 T54 34'/%3E%3Cpath d='M10 46 Q18 40 26 46 T42 46 T54 46'/%3E%3C/g%3E%3Cpolygon points='37,6 19,36 31,36 26,58 45,28 33,28' fill='%23E31E24'/%3E%3C/svg%3E">
     <title>@yield('title', 'Dashboard Utama') · PLN Icon Plus Sumbagsel</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
