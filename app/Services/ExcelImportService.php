@@ -37,6 +37,10 @@ class ExcelImportService
         $previousMemoryLimit = ini_get('memory_limit') ?: '128M';
         $restoreMemoryLimit = false;
 
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(300);
+        }
+
         try {
             $path = $file->getRealPath();
             if (! is_string($path)) {
@@ -50,98 +54,111 @@ class ExcelImportService
 
             $extension = strtolower($file->getClientOriginalExtension());
             $workbook = $this->inspectWorkbook($path, $extension);
-            $restoreMemoryLimit = $this->raiseMemoryLimit($workbook['max_xml_size'], $previousMemoryLimit);
+            $xlsxReader = $extension === 'xlsx' ? new XlsxStreamReader($path) : null;
 
-            $sheetPlan = $this->detectHeaderRows($path, $workbook['sheets']);
-            config(['excel.imports.read_only' => true]);
-
-            return DB::transaction(function () use ($file, $fileHash, $fileSize, $startedAt, $user, $sheetPlan): array {
-                $duplicate = ImportBatch::query()
-                    ->where('file_hash', $fileHash)
-                    ->where('status', 'completed')
-                    ->latest('id')
-                    ->first();
-
-                if ($duplicate !== null) {
-                    return ['import' => $duplicate, 'duplicate' => true];
+            try {
+                if ($xlsxReader === null) {
+                    $restoreMemoryLimit = $this->raiseMemoryLimit($workbook['max_xml_size'], $previousMemoryLimit);
+                    $sheetPlan = $this->detectHeaderRows($path, $workbook['sheets']);
+                    config(['excel.imports.read_only' => true]);
+                } else {
+                    $sheetPlan = $this->detectHeaderRowsXlsx($xlsxReader, $workbook['sheets']);
                 }
 
-                $batch = ImportBatch::query()->create([
-                    'imported_by' => $user->getKey(),
-                    'source_filename' => $file->getClientOriginalName(),
-                    'file_hash' => $fileHash,
-                    'row_counts' => [],
-                    'status' => 'processing',
-                    'file_size' => $fileSize,
-                    'rows_read' => [],
-                    'rows_stored' => [],
-                    'rows_skipped' => [],
-                    'anomalies' => [],
-                    'sheet_totals' => [],
-                    'started_at' => $startedAt,
-                ]);
+                return DB::transaction(function () use ($file, $fileHash, $fileSize, $startedAt, $user, $sheetPlan, $xlsxReader): array {
+                    $duplicate = ImportBatch::query()
+                        ->where('file_hash', $fileHash)
+                        ->where('status', 'completed')
+                        ->latest('id')
+                        ->first();
 
-                $workbookImport = new MultiSheetDashboardImport((int) $batch->getKey(), $sheetPlan);
-                Excel::import($workbookImport, $file);
-                $importSummaries = $workbookImport->importSummaries();
-                $rowCounts = [];
-                $rowsRead = [];
-                $rowsSkipped = [];
-                $sheetTotals = [];
-                $unknownSales = [];
-
-                foreach ($sheetPlan as $sheetKey => $definition) {
-                    $sheetName = $definition['name'];
-                    $summary = $importSummaries[$sheetName] ?? [
-                        'rows_read' => 0,
-                        'rows_stored' => 0,
-                        'rows_skipped' => ['empty_or_total' => 0],
-                        'unrecognized_sales' => [],
-                    ];
-                    $stored = DB::table($definition['table'])
-                        ->where('import_batch_id', $batch->getKey())
-                        ->count();
-
-                    $rowCounts[$sheetName] = $stored;
-                    $rowsRead[$sheetName] = $summary['rows_read'];
-                    $rowsSkipped[$sheetName] = $summary['rows_skipped'];
-                    $unknownSales = array_merge($unknownSales, $summary['unrecognized_sales']);
-                    $sheetTotals[$sheetName] = [];
-
-                    foreach ($definition['amount_columns'] as $amountColumn) {
-                        $sheetTotals[$sheetName][$amountColumn] = (string) (DB::table($definition['table'])
-                            ->where('import_batch_id', $batch->getKey())
-                            ->selectRaw('COALESCE(SUM('.DB::getQueryGrammar()->wrap($amountColumn).'), 0) AS total')
-                            ->value('total') ?? '0.00');
+                    if ($duplicate !== null) {
+                        return ['import' => $duplicate, 'duplicate' => true];
                     }
-                }
 
-                $duplicateIds = DB::table('baa_opens as baa')
-                    ->join('so_opens as so', 'so.id_pa', '=', 'baa.id_pa')
-                    ->where('baa.import_batch_id', $batch->getKey())
-                    ->where('so.import_batch_id', $batch->getKey())
-                    ->whereNotNull('baa.id_pa')
-                    ->where('baa.id_pa', '<>', '')
-                    ->distinct()
-                    ->pluck('baa.id_pa')
-                    ->all();
+                    $batch = ImportBatch::query()->create([
+                        'imported_by' => $user->getKey(),
+                        'source_filename' => $file->getClientOriginalName(),
+                        'file_hash' => $fileHash,
+                        'row_counts' => [],
+                        'status' => 'processing',
+                        'file_size' => $fileSize,
+                        'rows_read' => [],
+                        'rows_stored' => [],
+                        'rows_skipped' => [],
+                        'anomalies' => [],
+                        'sheet_totals' => [],
+                        'started_at' => $startedAt,
+                    ]);
 
-                $batch->update([
-                    'row_counts' => $rowCounts,
-                    'rows_read' => $rowsRead,
-                    'rows_stored' => $rowCounts,
-                    'rows_skipped' => $rowsSkipped,
-                    'anomalies' => [
-                        'unrecognized_sales' => array_values(array_unique($unknownSales)),
-                        'duplicate_id_pa_baa_so' => $duplicateIds,
-                    ],
-                    'sheet_totals' => $sheetTotals,
-                    'status' => 'completed',
-                    'completed_at' => now(),
-                ]);
+                    if ($xlsxReader !== null) {
+                        $importSummaries = $this->importXlsxSheets($xlsxReader, (int) $batch->getKey(), $sheetPlan);
+                    } else {
+                        $workbookImport = new MultiSheetDashboardImport((int) $batch->getKey(), $sheetPlan);
+                        Excel::import($workbookImport, $file);
+                        $importSummaries = $workbookImport->importSummaries();
+                    }
+                    $rowCounts = [];
+                    $rowsRead = [];
+                    $rowsSkipped = [];
+                    $sheetTotals = [];
+                    $unknownSales = [];
 
-                return ['import' => $batch->fresh(), 'duplicate' => false];
-            }, attempts: 3);
+                    foreach ($sheetPlan as $sheetKey => $definition) {
+                        $sheetName = $definition['name'];
+                        $summary = $importSummaries[$sheetName] ?? [
+                            'rows_read' => 0,
+                            'rows_stored' => 0,
+                            'rows_skipped' => ['empty_or_total' => 0],
+                            'unrecognized_sales' => [],
+                        ];
+                        $stored = DB::table($definition['table'])
+                            ->where('import_batch_id', $batch->getKey())
+                            ->count();
+
+                        $rowCounts[$sheetName] = $stored;
+                        $rowsRead[$sheetName] = $summary['rows_read'];
+                        $rowsSkipped[$sheetName] = $summary['rows_skipped'];
+                        $unknownSales = array_merge($unknownSales, $summary['unrecognized_sales']);
+                        $sheetTotals[$sheetName] = [];
+
+                        foreach ($definition['amount_columns'] as $amountColumn) {
+                            $sheetTotals[$sheetName][$amountColumn] = (string) (DB::table($definition['table'])
+                                ->where('import_batch_id', $batch->getKey())
+                                ->selectRaw('COALESCE(SUM('.DB::getQueryGrammar()->wrap($amountColumn).'), 0) AS total')
+                                ->value('total') ?? '0.00');
+                        }
+                    }
+
+                    $duplicateIds = DB::table('baa_opens as baa')
+                        ->join('so_opens as so', 'so.id_pa', '=', 'baa.id_pa')
+                        ->where('baa.import_batch_id', $batch->getKey())
+                        ->where('so.import_batch_id', $batch->getKey())
+                        ->whereNotNull('baa.id_pa')
+                        ->where('baa.id_pa', '<>', '')
+                        ->distinct()
+                        ->pluck('baa.id_pa')
+                        ->all();
+
+                    $batch->update([
+                        'row_counts' => $rowCounts,
+                        'rows_read' => $rowsRead,
+                        'rows_stored' => $rowCounts,
+                        'rows_skipped' => $rowsSkipped,
+                        'anomalies' => [
+                            'unrecognized_sales' => array_values(array_unique($unknownSales)),
+                            'duplicate_id_pa_baa_so' => $duplicateIds,
+                        ],
+                        'sheet_totals' => $sheetTotals,
+                        'status' => 'completed',
+                        'completed_at' => now(),
+                    ]);
+
+                    return ['import' => $batch->fresh(), 'duplicate' => false];
+                }, attempts: 3);
+            } finally {
+                $xlsxReader?->close();
+            }
         } catch (Throwable $exception) {
             if (is_string($fileHash)) {
                 try {
@@ -247,6 +264,7 @@ class ExcelImportService
             $maxXmlSize = max($maxXmlSize, $sheet['xml_size']);
             $sheetPlan[$requiredName] = [
                 'name' => $sheet['name'],
+                'member' => $sheet['member'],
                 'importer' => $definition['importer'],
                 'table' => $definition['table'],
                 'amount_columns' => $definition['amount_columns'],
@@ -357,6 +375,177 @@ class ExcelImportService
     private function normalizeSheetName(string $name): string
     {
         return mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)) ?? trim($name));
+    }
+
+    /**
+     * @param  array<string, array{name: string, member: string, importer: class-string<SourceSheetImport>, table: string, amount_columns: list<string>, heading_row: int, xml_size: int}>  $sheets
+     * @return array<string, array{name: string, member: string, importer: class-string<SourceSheetImport>, table: string, amount_columns: list<string>, heading_row: int, xml_size: int}>
+     */
+    private function detectHeaderRowsXlsx(XlsxStreamReader $reader, array $sheets): array
+    {
+        $headerScanRows = (int) config('excel_mapping.header_scan_rows', 30);
+
+        foreach ($sheets as $requiredName => &$definition) {
+            $importer = $definition['importer'];
+            $expectedHeaders = $importer::requiredHeaderAliases();
+            $bestRow = 0;
+            $bestMatches = -1;
+            $bestHeaders = [];
+            $matchedRow = null;
+
+            $reader->eachRow($definition['member'], function (int $rowNumber, array $cells) use (
+                $expectedHeaders,
+                &$bestRow,
+                &$bestMatches,
+                &$bestHeaders,
+                &$matchedRow,
+            ): bool {
+                $foundHeaders = [];
+                $normalizedHeaders = [];
+
+                foreach ($cells as $value) {
+                    if (! is_scalar($value) || trim((string) $value) === '') {
+                        continue;
+                    }
+
+                    $header = trim((string) $value);
+                    $foundHeaders[] = $header;
+                    $normalizedHeaders[] = Str::slug($header, '_');
+                }
+
+                $matched = 0;
+                foreach ($expectedHeaders as $aliases) {
+                    foreach ($aliases as $alias) {
+                        if (in_array(Str::slug($alias, '_'), $normalizedHeaders, true)) {
+                            $matched++;
+                            break;
+                        }
+                    }
+                }
+
+                if ($matched > $bestMatches) {
+                    $bestRow = $rowNumber;
+                    $bestMatches = $matched;
+                    $bestHeaders = $foundHeaders;
+                }
+
+                if ($matched === count($expectedHeaders)) {
+                    $matchedRow = $rowNumber;
+
+                    return false;
+                }
+
+                return true;
+            }, $headerScanRows);
+
+            if ($matchedRow === null) {
+                throw new \InvalidArgumentException(
+                    'Header tidak sesuai pada sheet "'.$definition['name'].'" dalam 1-'.$headerScanRows.
+                    '. Diharapkan: '.implode('; ', array_map(
+                        static fn (array $aliases): string => implode(' / ', $aliases),
+                        $expectedHeaders,
+                    )).'. Baris kandidat '.$bestRow.' terbaca: '.
+                    ($bestHeaders === [] ? '(kosong)' : implode(', ', $bestHeaders)).'.',
+                );
+            }
+
+            $definition['heading_row'] = $matchedRow;
+        }
+        unset($definition);
+
+        return $sheets;
+    }
+
+    /**
+     * @param  array<string, array{name: string, member: string, importer: class-string<SourceSheetImport>, table: string, amount_columns: list<string>, heading_row: int, xml_size: int}>  $sheetPlan
+     * @return array<string, array{rows_read: int, rows_stored: int, rows_skipped: array{empty_or_total: int}, unrecognized_sales: list<string>}>
+     */
+    private function importXlsxSheets(XlsxStreamReader $reader, int $batchId, array $sheetPlan): array
+    {
+        $summaries = [];
+        $insertChunkSize = min(500, max(100, (int) config('excel_mapping.batch_size', 500)));
+        $timestamp = now()->format('Y-m-d H:i:s');
+
+        foreach ($sheetPlan as $definition) {
+            $importerClass = $definition['importer'];
+            /** @var SourceSheetImport $importer */
+            $importer = new $importerClass($batchId, $definition['heading_row']);
+            $headingRow = $definition['heading_row'];
+            $table = $definition['table'];
+
+            /** @var array<int, string> $headersByCol */
+            $headersByCol = [];
+            /** @var list<array<string, mixed>> $buffer */
+            $buffer = [];
+
+            $reader->eachRow($definition['member'], function (int $rowNumber, array $cells) use (
+                $headingRow,
+                $importer,
+                $table,
+                $insertChunkSize,
+                $timestamp,
+                &$headersByCol,
+                &$buffer,
+            ): void {
+                if ($rowNumber < $headingRow) {
+                    return;
+                }
+
+                if ($rowNumber === $headingRow) {
+                    $usedKeys = [];
+                    foreach ($cells as $colIndex => $value) {
+                        if (! is_scalar($value)) {
+                            continue;
+                        }
+
+                        $slug = Str::slug(trim((string) $value), '_');
+                        if ($slug === '') {
+                            continue;
+                        }
+
+                        $key = $slug;
+                        $suffix = 1;
+                        while (isset($usedKeys[$key])) {
+                            $key = $slug.'_'.$suffix;
+                            $suffix++;
+                        }
+
+                        $usedKeys[$key] = true;
+                        $headersByCol[$colIndex] = $key;
+                    }
+
+                    return;
+                }
+
+                if ($headersByCol === []) {
+                    return;
+                }
+
+                $row = [];
+                foreach ($headersByCol as $colIndex => $headerKey) {
+                    $row[$headerKey] = $cells[$colIndex] ?? null;
+                }
+
+                $record = $importer->transformRowForInsert($row, $rowNumber, $timestamp);
+                if ($record === null) {
+                    return;
+                }
+
+                $buffer[] = $record;
+                if (count($buffer) >= $insertChunkSize) {
+                    DB::table($table)->insert($buffer);
+                    $buffer = [];
+                }
+            });
+
+            if ($buffer !== []) {
+                DB::table($table)->insert($buffer);
+            }
+
+            $summaries[$definition['name']] = $importer->importSummary();
+        }
+
+        return $summaries;
     }
 
     /**

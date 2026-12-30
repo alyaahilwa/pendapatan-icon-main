@@ -248,7 +248,7 @@
                         @foreach($imports as $import)
                             <tr>
                                 <td class="whitespace-nowrap font-semibold text-ink">{{ $import->source_filename }}</td>
-                                <td class="num whitespace-nowrap text-muted">{{ $import->created_at?->format('d/m/Y H:i') }}</td>
+                                <td class="num whitespace-nowrap text-muted">{{ ($import->completed_at ?? $import->created_at)?->format('d/m/Y H:i') }} WIB</td>
                                 <td>{{ $import->importer?->name ?? '—' }}</td>
                                 <td>
                                     <span class="badge {{ $import->status === 'completed' ? 'badge-success' : 'badge-danger' }}">

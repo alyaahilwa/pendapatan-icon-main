@@ -81,7 +81,9 @@
                             $skipped = collect($batch->rows_skipped ?? [])->flatten()->sum();
                             $modalPayload = [
                                 'source_filename' => $batch->source_filename,
-                                'created_at' => $batch->created_at?->format('d/m/Y H:i') ?? '—',
+                                'created_at' => ($batch->completed_at ?? $batch->created_at)?->format('d/m/Y H:i')
+                                    ? ($batch->completed_at ?? $batch->created_at)->format('d/m/Y H:i').' WIB'
+                                    : '—',
                                 'importer' => $batch->importer?->name ?? '—',
                                 'status' => $batch->status,
                                 'rows_read' => $batch->rows_read ?? [],
@@ -100,7 +102,7 @@
                                     <span class="max-w-xs truncate font-semibold text-ink" title="{{ $batch->source_filename }}">{{ $batch->source_filename }}</span>
                                 </div>
                             </td>
-                            <td class="num whitespace-nowrap text-muted">{{ $batch->created_at?->format('d/m/Y H:i') ?? '—' }}</td>
+                            <td class="num whitespace-nowrap text-muted">{{ ($batch->completed_at ?? $batch->created_at) ? ($batch->completed_at ?? $batch->created_at)->format('d/m/Y H:i').' WIB' : '—' }}</td>
                             <td>{{ $batch->importer?->name ?? '—' }}</td>
                             <td>
                                 <span class="badge {{ $batch->status === 'completed' ? 'badge-success' : 'badge-danger' }}">

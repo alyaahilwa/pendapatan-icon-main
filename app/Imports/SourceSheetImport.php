@@ -43,6 +43,28 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     private array $carriedValues = [];
 
+    /**
+     * @var array<string, string>
+     */
+    private static array $slugCache = [];
+
+    /**
+     * @var array<string, array<string, list<string>>>
+     */
+    private static array $headerConfigCache = [];
+
+    /**
+     * @var array<string, true>|null
+     */
+    private ?array $carryForwardMap = null;
+
+    /**
+     * @var array<string, mixed>|null
+     */
+    private ?array $currentNormalizedRow = null;
+
+    private bool $columnsValidated = false;
+
     public function __construct(
         private readonly int $importBatchId,
         private readonly int $headingRow = 1,
@@ -55,6 +77,46 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
 
     final public function model(array $row): ?Model
     {
+        $attributes = $this->processRow($row, $this->getRowNumber());
+        if ($attributes === null) {
+            return null;
+        }
+
+        return $this->modelClass()::make($attributes);
+    }
+
+    /**
+     * Transform a row into a plain database-ready array for fast bulk insert.
+     *
+     * @param  array<array-key, mixed>  $row
+     * @return array<string, mixed>|null
+     */
+    final public function transformRowForInsert(array $row, int $rowNumber, string $timestamp): ?array
+    {
+        $attributes = $this->processRow($row, $rowNumber);
+        if ($attributes === null) {
+            return null;
+        }
+
+        if (isset($attributes['raw_data']) && is_array($attributes['raw_data'])) {
+            $attributes['raw_data'] = json_encode(
+                $attributes['raw_data'],
+                JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE,
+            );
+        }
+
+        $attributes['created_at'] = $timestamp;
+        $attributes['updated_at'] = $timestamp;
+
+        return $attributes;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $row
+     * @return array<string, mixed>|null
+     */
+    private function processRow(array $row, ?int $rowNumber): ?array
+    {
         $this->rowsRead++;
 
         if ($this->isEmptyOrTotal($row)) {
@@ -64,20 +126,23 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
         }
 
         $row = $this->carryForwardValues($row);
+        $this->currentNormalizedRow = $this->normalizeRowKeys($row);
 
         try {
             $attributes = $this->attributes($row);
         } catch (InvalidArgumentException $exception) {
             throw new InvalidArgumentException(
-                "Sheet {$this->sheetName()}, baris ".($this->getRowNumber() ?? '?').": {$exception->getMessage()}",
+                "Sheet {$this->sheetName()}, baris ".($rowNumber ?? '?').": {$exception->getMessage()}",
                 previous: $exception,
             );
+        } finally {
+            $this->currentNormalizedRow = null;
         }
 
         $attributes['import_batch_id'] = $this->importBatchId;
         $this->rowsStored++;
 
-        return $this->modelClass()::make($attributes);
+        return $attributes;
     }
 
     /**
@@ -138,12 +203,16 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     protected static function configuredHeaders(string $group): array
     {
+        if (isset(self::$headerConfigCache[$group])) {
+            return self::$headerConfigCache[$group];
+        }
+
         $headers = config('excel_mapping.headers.'.$group);
         if (! is_array($headers)) {
             throw new InvalidArgumentException("Konfigurasi header Excel untuk \"{$group}\" tidak tersedia.");
         }
 
-        return $headers;
+        return self::$headerConfigCache[$group] = $headers;
     }
 
     public function batchSize(): int
@@ -161,13 +230,30 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     protected function isEmptyOrTotal(array $row): bool
     {
+        $hasValue = false;
+
         foreach ($row as $value) {
-            if (is_string($value) && preg_match('/^(?:GRAND\s+)?(?:SUB)?TOTAL(?:\s|$)/i', trim($value)) === 1) {
-                return true;
+            if ($value === null) {
+                continue;
+            }
+
+            if (is_string($value)) {
+                $trimmed = trim($value);
+                if ($trimmed === '') {
+                    continue;
+                }
+
+                if (preg_match('/^(?:GRAND\s+)?(?:SUB)?TOTAL(?:\s|$)/i', $trimmed) === 1) {
+                    return true;
+                }
+
+                $hasValue = true;
+            } elseif (trim((string) $value) !== '') {
+                $hasValue = true;
             }
         }
 
-        return collect($row)->every(fn (mixed $value): bool => $value === null || trim((string) $value) === '');
+        return ! $hasValue;
     }
 
     /**
@@ -176,13 +262,10 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     protected function value(array $row, array $keys, mixed $default = null): mixed
     {
-        $normalized = [];
-        foreach ($row as $key => $value) {
-            $normalized[Str::slug((string) $key, '_')] = $value;
-        }
+        $normalized = $this->currentNormalizedRow ?? $this->normalizeRowKeys($row);
 
         foreach ($keys as $key) {
-            $normalizedKey = Str::slug($key, '_');
+            $normalizedKey = self::slugKey($key);
             if (array_key_exists($normalizedKey, $normalized)) {
                 return $normalized[$normalizedKey];
             }
@@ -216,12 +299,11 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     protected function hasColumn(array $row, array $keys): bool
     {
-        foreach ($row as $key => $_value) {
-            $normalized = Str::slug((string) $key, '_');
-            foreach ($keys as $candidate) {
-                if ($normalized === Str::slug($candidate, '_')) {
-                    return true;
-                }
+        $normalized = $this->currentNormalizedRow ?? $this->normalizeRowKeys($row);
+
+        foreach ($keys as $candidate) {
+            if (array_key_exists(self::slugKey($candidate), $normalized)) {
+                return true;
             }
         }
 
@@ -234,6 +316,10 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     protected function requireColumns(array $row, array $columns, string $sheet): void
     {
+        if ($this->columnsValidated) {
+            return;
+        }
+
         $missing = [];
 
         foreach ($columns as $aliases) {
@@ -250,6 +336,8 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
                 implode('; ', $missing).'. Ditemukan: '.($found === [] ? '(tidak ada)' : implode(', ', $found)).'.',
             );
         }
+
+        $this->columnsValidated = true;
     }
 
     protected function text(mixed $value): ?string
@@ -476,9 +564,16 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
      */
     private function carryForwardValues(array $row): array
     {
+        if ($this->carryForwardMap === null) {
+            $this->carryForwardMap = [];
+            foreach (config('excel_mapping.carry_forward_columns', []) as $column) {
+                $this->carryForwardMap[self::slugKey((string) $column)] = true;
+            }
+        }
+
         foreach ($row as $key => $value) {
-            $normalizedKey = Str::slug((string) $key, '_');
-            if (! in_array($normalizedKey, config('excel_mapping.carry_forward_columns', []), true)) {
+            $normalizedKey = self::slugKey((string) $key);
+            if (! isset($this->carryForwardMap[$normalizedKey])) {
                 continue;
             }
 
@@ -494,6 +589,25 @@ abstract class SourceSheetImport implements SkipsEmptyRows, ToModel, WithBatchIn
         }
 
         return $row;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function normalizeRowKeys(array $row): array
+    {
+        $normalized = [];
+        foreach ($row as $key => $value) {
+            $normalized[self::slugKey((string) $key)] = $value;
+        }
+
+        return $normalized;
+    }
+
+    private static function slugKey(string $key): string
+    {
+        return self::$slugCache[$key] ??= Str::slug($key, '_');
     }
 
     /**

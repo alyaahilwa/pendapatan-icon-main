@@ -91,7 +91,7 @@
             <div class="border-t border-line px-4 py-3 text-[11px] leading-5 text-muted">
                 <p class="font-semibold text-ink">Pembaruan data terakhir</p>
                 @if($latestImport)
-                    <p class="num">{{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }}</p>
+                    <p class="num">{{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }} WIB</p>
                     <p class="truncate" title="{{ $latestImport->source_filename }}">{{ $latestImport->source_filename }}</p>
                 @else
                     <p>Belum ada upload data.</p>
@@ -324,7 +324,7 @@
                             <span class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-4 py-2 text-xs font-medium text-white backdrop-blur-sm">
                                 <x-icon name="refresh-cw" class="size-3.5" />
                                 @if($latestImport)
-                                    Data diperbarui {{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }}
+                                    Data diperbarui {{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }} WIB
                                 @else
                                     Belum ada upload data
                                 @endif
@@ -346,7 +346,7 @@
                         <span class="inline-flex w-fit items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
                             <x-icon name="refresh-cw" class="size-3.5" />
                             @if($latestImport)
-                                Diperbarui {{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }}
+                                Diperbarui {{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }} WIB
                             @else
                                 Belum ada upload data
                             @endif

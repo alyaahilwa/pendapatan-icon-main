@@ -51,7 +51,7 @@
         <span class="inline-flex items-center gap-1.5">
             <x-icon name="refresh-cw" class="size-3.5" />
             @if($latestImport)
-                Data diperbarui {{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }}
+                Data diperbarui {{ ($latestImport->completed_at ?? $latestImport->created_at)?->format('d/m/Y H:i') }} WIB
             @else
                 Belum ada upload data
             @endif
