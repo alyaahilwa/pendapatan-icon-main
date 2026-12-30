@@ -63,100 +63,12 @@
         </form>
     </x-filter-periode>
 
-    {{-- 6 Kartu KPI Ringkasan Segmen (Grid 3x2 bergaya Figma) --}}
-    <section class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="KPI Segmen {{ $segmentLabel }}">
-        <x-kpi-card
-            :label="'TARGET '.$segment.' '.$year.' (RP)'"
-            :value="\App\Support\Currency::formatShort($metric['target'])"
-            :title="\App\Support\Currency::format($metric['target'])"
-            icon="target"
-            tone="slate"
-            :sub="'Target RKAP Segmen '.$segmentLabel"
-        />
-        <x-kpi-card
-            :label="'AS IS '.$segment.' JAN–DES '.$year.' (RP)'"
-            :value="\App\Support\Currency::formatShort($metric['as_is'])"
-            :title="\App\Support\Currency::format($metric['as_is'])"
-            icon="wallet"
-            tone="emerald"
-            badge="asis"
-            :sub="'<b class=\'text-ink\'>'.number_format((float) $metric['persen_as_is'], 2, ',', '.').'%</b> dari target · Realisasi '.\App\Support\Currency::format($metric['realisasi']).' + Recurring '.\App\Support\Currency::formatShort($metric['recurring'])"
-        />
-        <x-kpi-card
-            :label="'PROGNOSA PENDAPATAN '.$segment.' '.$year.' (RP)'"
-            :value="\App\Support\Currency::formatShort($metric['prognosa'])"
-            :title="\App\Support\Currency::format($metric['prognosa'])"
-            icon="trending-up"
-            tone="amber"
-            badge="proj"
-            :sub="'Pencapaian <b class=\'text-ink\'>'.number_format((float) $metric['persen_pencapaian'], 2, ',', '.').'%</b> · '.($gap > 0 ? 'Gap '.\App\Support\Currency::formatShort($gap) : 'Surplus '.\App\Support\Currency::formatShort(abs($gap)))"
-        />
-
-        @if($isPln)
-            <x-kpi-card
-                label="PIPELINE BAA & SO OPEN PLN (RP)"
-                :value="\App\Support\Currency::formatShort($metric['pipeline'])"
-                :title="\App\Support\Currency::format($metric['pipeline'])"
-                icon="file-check"
-                tone="sky"
-                badge="pipeline"
-                :sub="'BAA Open '.\App\Support\Currency::formatShort($metric['baa_open']).' ('.$details['baa_open']->count().' proyek) · SO Open '.\App\Support\Currency::formatShort($metric['so_open']).' ('.$details['so_open']->count().' proyek)'"
-            />
-            <x-kpi-card
-                :label="'ESTIMASI CO PLN '.$projectionYear.' (RP)'"
-                :value="$projectionShort($projection['estimasi_co'])"
-                :title="$projectionFull($projection['estimasi_co'])"
-                icon="refresh-cw"
-                tone="sky"
-                badge="estimasi"
-                :sub="'Run-rate recurring Des '.$year.' × 12 × retensi CO'"
-            />
-            <x-kpi-card
-                :label="'REALISASI '.$periodLabel.' (RP)'"
-                :value="\App\Support\Currency::format($metric['realisasi'])"
-                :title="\App\Support\Currency::format($metric['realisasi'])"
-                icon="zap"
-                tone="brand"
-                badge="real"
-                :sub="'Recurring aktif: '.\App\Support\Currency::formatShort($metric['recurring'])"
-            />
-        @else
-            <x-kpi-card
-                :label="'ESTIMASI CO PUBLIK '.$projectionYear.' / SETAHUN (RP)'"
-                :value="$projectionShort($projection['estimasi_co'])"
-                :title="$projectionFull($projection['estimasi_co'])"
-                icon="refresh-cw"
-                tone="sky"
-                badge="proj"
-                :sub="'Run-rate recurring Des '.$year.' × 12 × retensi CO'"
-            />
-            <x-kpi-card
-                :label="'POTENSI NR PUBLIK '.$projectionYear.' (RP)'"
-                :value="$projectionShort($projection['potensi_nr'])"
-                :title="$projectionFull($projection['potensi_nr'])"
-                icon="sparkles"
-                tone="violet"
-                badge="proj"
-                :sub="($potentialData['summary']['total']['project_count'] ?? 0).' proyek · dari sheet Potensi Publik'"
-            />
-            <x-kpi-card
-                :label="'TOTAL PROYEKSI PUBLIK '.$projectionYear.' (RP)'"
-                :value="$projectionShort($projection['total'])"
-                :title="$projectionFull($projection['total'])"
-                icon="chart-column"
-                tone="brand"
-                badge="proj"
-                :sub="'CO '.$projectionShort($projection['estimasi_co']).' + NR '.$projectionShort($projection['potensi_nr'])"
-            />
-        @endif
-    </section>
-
-    {{-- Grafik Pendapatan Bulanan Segmen + Capaian Target & Proyeksi (Grid 2 Kolom) --}}
     @php
         $targetNominal = (float) ($metric['target'] ?? 0);
         $prognosaNominal = (float) ($metric['prognosa'] ?? 0);
         $gapTarget = max(0, $targetNominal - $prognosaNominal);
         $persenPencapaian = (float) ($metric['persen_pencapaian'] ?? 0);
+        $persenAsIs = (float) ($metric['persen_as_is'] ?? 0);
         $barWidth = min(100, max(0, $persenPencapaian));
         $baaCount = isset($details['baa_open']) ? $details['baa_open']->count() : 0;
         $soCount = isset($details['so_open']) ? $details['so_open']->count() : 0;
@@ -164,6 +76,83 @@
         $soNominal = (float) ($metric['so_open'] ?? 0);
     @endphp
 
+    {{-- 8 Kartu KPI Segmen (Grid 4x2 — struktur selaras dengan versi Kesya, gaya visual Figma) --}}
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="KPI Segmen {{ $segmentLabel }}">
+        {{-- Baris 1: Target RKAP -> Realisasi -> Recurring -> As Is --}}
+        <x-kpi-card
+            label="Target RKAP"
+            :value="\App\Support\Currency::formatShort($metric['target'])"
+            :title="\App\Support\Currency::format($metric['target'])"
+            icon="target"
+            tone="slate"
+            :sub="'Target RKAP Segmen '.$segmentLabel"
+        />
+        <x-kpi-card
+            :label="'Realisasi '.$periodLabel"
+            :value="\App\Support\Currency::format($metric['realisasi'])"
+            :title="\App\Support\Currency::format($metric['realisasi'])"
+            icon="wallet"
+            tone="brand"
+            badge="real"
+            sub="Pendapatan aktual tercatat"
+        />
+        <x-kpi-card
+            label="Recurring"
+            :value="\App\Support\Currency::formatShort($metric['recurring'])"
+            :title="\App\Support\Currency::format($metric['recurring'])"
+            icon="refresh-cw"
+            tone="sky"
+            sub="Run-rate berulang"
+        />
+        <x-kpi-card
+            label="As Is"
+            :value="\App\Support\Currency::formatShort($metric['as_is'])"
+            :title="\App\Support\Currency::format($metric['as_is'])"
+            icon="check"
+            tone="emerald"
+            badge="asis"
+            :sub="number_format($persenAsIs, 1, ',', '.').'% dari target RKAP'"
+        />
+
+        {{-- Baris 2: BAA Open -> SO Open -> Prognosa -> Pencapaian Prognosa --}}
+        <x-kpi-card
+            label="BAA Open"
+            :value="\App\Support\Currency::formatShort($metric['baa_open'])"
+            :title="\App\Support\Currency::format($metric['baa_open'])"
+            icon="file-check"
+            tone="sky"
+            badge="pipeline"
+            :sub="$baaCount.' proyek tahap BAA'"
+        />
+        <x-kpi-card
+            label="SO Open"
+            :value="\App\Support\Currency::formatShort($metric['so_open'])"
+            :title="\App\Support\Currency::format($metric['so_open'])"
+            icon="clock"
+            tone="amber"
+            badge="pipeline"
+            :sub="$soCount.' proyek tahap SO'"
+        />
+        <x-kpi-card
+            :label="'Prognosa '.$year"
+            :value="\App\Support\Currency::formatShort($metric['prognosa'])"
+            :title="\App\Support\Currency::format($metric['prognosa'])"
+            icon="trending-up"
+            tone="amber"
+            badge="proj"
+            :sub="'Gap: '.\App\Support\Currency::formatShort($gapTarget)"
+        />
+        <x-kpi-card
+            label="Pencapaian Prognosa"
+            :value="number_format($persenPencapaian, 2, ',', '.').'%'"
+            icon="chart-column"
+            tone="brand"
+            badge="proj"
+            sub="Rasio prognosa thd target"
+        />
+    </section>
+
+    {{-- Grafik Pendapatan Bulanan Segmen + Capaian Target & Proyeksi (Grid 2 Kolom) --}}
     <section class="grid gap-5 xl:grid-cols-12">
         <article class="card flex flex-col xl:col-span-7" aria-label="Grafik bulanan segmen {{ $segment }}">
             <div class="card-header">
@@ -277,16 +266,16 @@
                 <p class="card-sub">Estimasi CO berdasarkan run-rate recurring Desember × 12 × retensi admin.</p>
                 <div class="mt-3 grid gap-2.5 {{ $isPln ? 'grid-cols-1' : 'sm:grid-cols-3' }}">
                     <div class="rounded-xl border border-line bg-ice/50 p-3">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Estimasi CO {{ $projectionYear }}</p>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Estimasi CO {{ $segment }} {{ $projectionYear }}</p>
                         <p class="num mt-1 text-sm font-bold text-ink" title="{{ $projectionFull($projection['estimasi_co']) }}">{{ $projectionShort($projection['estimasi_co']) }}</p>
                     </div>
                     @if(! $isPln)
                         <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-                            <p class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Potensi NR {{ $projectionYear }}</p>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Potensi NR Publik {{ $projectionYear }}</p>
                             <p class="num mt-1 text-sm font-bold text-ink" title="{{ $projectionFull($projection['potensi_nr']) }}">{{ $projectionShort($projection['potensi_nr']) }}</p>
                         </div>
                         <div class="rounded-xl border border-soft bg-ice p-3">
-                            <p class="text-[10px] font-bold uppercase tracking-wider text-brand-700">Total Proyeksi</p>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-brand-700">Total Proyeksi Publik {{ $projectionYear }}</p>
                             <p class="num mt-1 text-sm font-bold text-brand-700" title="{{ $projectionFull($projection['total']) }}">{{ $projectionShort($projection['total']) }}</p>
                         </div>
                     @endif
@@ -294,22 +283,6 @@
             </article>
         </div>
     </section>
-
-    {{-- Sales Performance + Top 5 Sales khusus Segmen --}}
-    @if(! empty($salesPerformance))
-        <x-dashboard.sales-performance
-            :sales-performance="$salesPerformance"
-            :sales-options="$salesOptions"
-            :sales-data-url="$salesDataUrl"
-            :year="$year"
-            :title="'Performa Sales '.$segmentLabel"
-            :subtitle="'Account manager Segmen '.$segmentLabel.' · Tahun '.$year"
-            :fixed-segment="$segment"
-        />
-        <script>
-            window.executiveSalesData = {{ \Illuminate\Support\Js::from($salesPerformance) }};
-        </script>
-    @endif
 
     @if($isPln)
         {{-- Detail Data Riil Segmen PLN --}}

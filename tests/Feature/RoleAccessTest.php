@@ -219,14 +219,14 @@ class RoleAccessTest extends TestCase
             ->assertSee('Top Unit / Entitas PLN')
             ->assertSee('UNIT PLN TEST')
             ->assertSee('PA-PLN-1')
-            ->assertSee('ESTIMASI CO PLN 2027 (RP)')
-            ->assertDontSee('POTENSI NR PUBLIK 2027 (RP)');
+            ->assertSee('Estimasi CO PLN 2027')
+            ->assertDontSee('Potensi NR Publik 2027');
 
         $this->get('/segmen/publik')
             ->assertOk()
             ->assertSee('Project Publik Test')
-            ->assertSee('POTENSI NR PUBLIK 2027 (RP)')
-            ->assertSee('TOTAL PROYEKSI PUBLIK 2027 (RP)')
+            ->assertSee('Potensi NR Publik 2027')
+            ->assertSee('Total Proyeksi Publik 2027')
             ->assertSee('Prospecting')
             ->assertDontSee('Top Unit / Entitas PLN');
     }
