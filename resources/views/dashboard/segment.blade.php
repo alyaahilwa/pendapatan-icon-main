@@ -151,34 +151,148 @@
         @endif
     </section>
 
-    {{-- Grafik Pendapatan Bulanan Segmen --}}
-    <section class="card" aria-label="Grafik bulanan segmen {{ $segment }}">
-        <div class="card-header">
-            <div>
-                <h2 class="card-title">Grafik Pendapatan Bulanan {{ $segmentLabel }} {{ $year }}</h2>
-                <p class="card-sub">Realisasi tercatat dan proyeksi recurring bulan tersisa · Januari – Desember</p>
+    {{-- Grafik Pendapatan Bulanan Segmen + Capaian Target & Proyeksi (Grid 2 Kolom) --}}
+    @php
+        $targetNominal = (float) ($metric['target'] ?? 0);
+        $prognosaNominal = (float) ($metric['prognosa'] ?? 0);
+        $gapTarget = max(0, $targetNominal - $prognosaNominal);
+        $persenPencapaian = (float) ($metric['persen_pencapaian'] ?? 0);
+        $barWidth = min(100, max(0, $persenPencapaian));
+        $baaCount = isset($details['baa_open']) ? $details['baa_open']->count() : 0;
+        $soCount = isset($details['so_open']) ? $details['so_open']->count() : 0;
+        $baaNominal = (float) ($metric['baa_open'] ?? 0);
+        $soNominal = (float) ($metric['so_open'] ?? 0);
+    @endphp
+
+    <section class="grid gap-5 xl:grid-cols-12">
+        <article class="card flex flex-col xl:col-span-7" aria-label="Grafik bulanan segmen {{ $segment }}">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Grafik Pendapatan Bulanan {{ $segmentLabel }} {{ $year }}</h2>
+                    <p class="card-sub">Realisasi tercatat dan proyeksi recurring bulan tersisa · Januari – Desember</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-muted">
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] {{ $isPln ? 'bg-brand' : 'bg-brand-700' }}"></span>Terealisasi</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] border border-[#4DBFD0] bg-[repeating-linear-gradient(135deg,#4DBFD0_0_1.5px,#E6F6F8_1.5px_4px)]"></span>Recurring</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="h-0 w-4 border-t-2 border-dashed border-amber-600"></span>Proyeksi</span>
+                </div>
             </div>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-muted">
-                <span class="inline-flex items-center gap-2"><span class="size-3 rounded-[4px] {{ $isPln ? 'bg-brand' : 'bg-brand-700' }}"></span>Terealisasi</span>
-                <span class="inline-flex items-center gap-2"><span class="size-3 rounded-[4px] border border-[#4DBFD0] bg-[repeating-linear-gradient(135deg,#4DBFD0_0_1.5px,#E6F6F8_1.5px_4px)]"></span>Recurring</span>
-                <span class="inline-flex items-center gap-2"><span class="h-0 w-5 border-t-2 border-dashed border-amber-600"></span>Nilai Proyeksi</span>
+            <div class="relative min-h-[300px] flex-1 px-3 pb-4 pt-3 sm:px-5">
+                <canvas id="segmentMonthlyChart" role="img" aria-label="Grafik bulanan segmen {{ $segment }}"></canvas>
             </div>
+            <p class="flex items-center gap-1.5 border-t border-line px-5 py-3 text-[11px] text-muted">
+                <x-icon name="info" class="size-3.5 shrink-0" />
+                @if($cutoff['month_name'])
+                    Cutoff bulan posting terakhir segmen {{ $segment }}: {{ $cutoff['month_name'] }} {{ $year }}.
+                @else
+                    Belum ada realisasi LK untuk segmen {{ $segment }} pada tahun ini.
+                @endif
+            </p>
+            <script>
+                window.segmentMonthlyLabel = {{ \Illuminate\Support\Js::from($segment) }};
+                window.segmentMonthlyData = {{ \Illuminate\Support\Js::from($monthlySummary) }};
+            </script>
+        </article>
+
+        <div class="flex flex-col gap-5 xl:col-span-5">
+            {{-- Kartu Capaian Target + 2 Mini Card BAA/SO Open (dari branch Kesya) --}}
+            <article class="card p-5">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="card-title">Capaian Target {{ $year }}</h3>
+                        <p class="card-sub">Progres pencapaian prognosa terhadap RKAP</p>
+                    </div>
+                    <span class="badge badge-brand num">{{ number_format($persenPencapaian, 2, ',', '.') }}% Tercapai</span>
+                </div>
+
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-ink">
+                            <span class="size-2.5 rounded-sm bg-gradient-to-r from-brand-700 to-brand"></span>
+                            Prognosa: <span class="num">{{ \App\Support\Currency::formatShort($prognosaNominal) }}</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-muted">
+                            <span class="size-2.5 rounded-sm border border-soft bg-ice"></span>
+                            Gap: <span class="num">{{ \App\Support\Currency::formatShort($gapTarget) }}</span>
+                        </span>
+                    </div>
+                    <span class="num font-bold text-ink">Target: {{ \App\Support\Currency::formatShort($targetNominal) }}</span>
+                </div>
+
+                <div class="relative mt-2.5 h-4 w-full overflow-hidden rounded-full border border-soft bg-ice">
+                    <div
+                        class="flex h-full items-center justify-end rounded-full bg-gradient-to-r from-brand-700 to-brand pr-2 transition-all duration-500"
+                        style="width: {{ number_format($barWidth, 2, '.', '') }}%"
+                    >
+                        @if($barWidth >= 18)
+                            <span class="num whitespace-nowrap text-[10px] font-bold text-white">{{ number_format($persenPencapaian, 1, ',', '.') }}%</span>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="mt-1.5 flex items-center justify-between text-[11px] text-muted">
+                    <span>0</span>
+                    <span class="num font-semibold text-ink">Gap Target: {{ \App\Support\Currency::formatShort($gapTarget) }}</span>
+                    <span class="num">{{ \App\Support\Currency::formatShort($targetNominal) }}</span>
+                </div>
+
+                <div class="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <button
+                        type="button"
+                        @if($isPln)
+                            data-scroll-to="#pln-baaso-section"
+                        @else
+                            onclick="document.querySelector('[data-pub-tab=\'baaso\']')?.click(); document.querySelector('[data-pub-tab=\'baaso\']')?.scrollIntoView({ behavior: 'smooth', block: 'center' });"
+                        @endif
+                        class="flex w-full items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-left transition hover:border-brand/50 hover:bg-ice/50"
+                    >
+                        <div>
+                            <p class="text-[11px] font-medium text-muted">BAA Open · {{ $baaCount }} proyek</p>
+                            <p class="num mt-0.5 text-sm font-bold text-ink" title="{{ \App\Support\Currency::format($baaNominal) }}">{{ \App\Support\Currency::formatShort($baaNominal) }}</p>
+                        </div>
+                        <span class="badge badge-brand text-[10px]">OPEN ›</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @if($isPln)
+                            data-scroll-to="#pln-baaso-section"
+                        @else
+                            onclick="document.querySelector('[data-pub-tab=\'baaso\']')?.click(); document.querySelector('[data-pub-tab=\'baaso\']')?.scrollIntoView({ behavior: 'smooth', block: 'center' });"
+                        @endif
+                        class="flex w-full items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-left transition hover:border-brand/50 hover:bg-ice/50"
+                    >
+                        <div>
+                            <p class="text-[11px] font-medium text-muted">SO Open · {{ $soCount }} proyek</p>
+                            <p class="num mt-0.5 text-sm font-bold text-ink" title="{{ \App\Support\Currency::format($soNominal) }}">{{ \App\Support\Currency::formatShort($soNominal) }}</p>
+                        </div>
+                        <span class="badge badge-warning text-[10px]">OPEN ›</span>
+                    </button>
+                </div>
+            </article>
+
+            {{-- Kartu Proyeksi Tahun Berikutnya --}}
+            <article class="card p-5">
+                <h3 class="card-title">Proyeksi {{ $projectionYear }}</h3>
+                <p class="card-sub">Estimasi CO berdasarkan run-rate recurring Desember × 12 × retensi admin.</p>
+                <div class="mt-3 grid gap-2.5 {{ $isPln ? 'grid-cols-1' : 'sm:grid-cols-3' }}">
+                    <div class="rounded-xl border border-line bg-ice/50 p-3">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Estimasi CO {{ $projectionYear }}</p>
+                        <p class="num mt-1 text-sm font-bold text-ink" title="{{ $projectionFull($projection['estimasi_co']) }}">{{ $projectionShort($projection['estimasi_co']) }}</p>
+                    </div>
+                    @if(! $isPln)
+                        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Potensi NR {{ $projectionYear }}</p>
+                            <p class="num mt-1 text-sm font-bold text-ink" title="{{ $projectionFull($projection['potensi_nr']) }}">{{ $projectionShort($projection['potensi_nr']) }}</p>
+                        </div>
+                        <div class="rounded-xl border border-soft bg-ice p-3">
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-brand-700">Total Proyeksi</p>
+                            <p class="num mt-1 text-sm font-bold text-brand-700" title="{{ $projectionFull($projection['total']) }}">{{ $projectionShort($projection['total']) }}</p>
+                        </div>
+                    @endif
+                </div>
+            </article>
         </div>
-        <div class="relative h-[300px] px-3 pb-4 pt-3 sm:px-5">
-            <canvas id="segmentMonthlyChart" role="img" aria-label="Grafik bulanan segmen {{ $segment }}"></canvas>
-        </div>
-        <p class="flex items-center gap-1.5 border-t border-line px-5 py-3 text-[11px] text-muted">
-            <x-icon name="info" class="size-3.5 shrink-0" />
-            @if($cutoff['month_name'])
-                Cutoff bulan posting terakhir segmen {{ $segment }}: {{ $cutoff['month_name'] }} {{ $year }}.
-            @else
-                Belum ada realisasi LK untuk segmen {{ $segment }} pada tahun ini.
-            @endif
-        </p>
-        <script>
-            window.segmentMonthlyLabel = {{ \Illuminate\Support\Js::from($segment) }};
-            window.segmentMonthlyData = {{ \Illuminate\Support\Js::from($monthlySummary) }};
-        </script>
     </section>
 
     {{-- Sales Performance + Top 5 Sales khusus Segmen --}}
@@ -241,7 +355,7 @@
         @php
             $valCol = $details['pipeline_value_column'] ?? 'selisih';
         @endphp
-        <section class="grid gap-5 xl:grid-cols-2">
+        <section id="pln-baaso-section" class="grid scroll-mt-24 gap-5 xl:grid-cols-2">
             <article class="card overflow-hidden">
                 <div class="card-header">
                     <div>

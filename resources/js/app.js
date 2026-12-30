@@ -885,11 +885,18 @@ function updateExecutiveSales(data) {
         const topSales = data.top_sales ?? data.topSales ?? [];
         const optimismMax = Math.max(0, ...topSales.map((row) => Number(row.optimism) || 0));
         const rankColors = [
+            'bg-amber-400 text-brand-900',
             'bg-brand-700 text-white',
-            'bg-brand-900 text-white',
-            'bg-soft text-brand-700',
-            'bg-ice text-muted',
-            'bg-ice text-muted',
+            'bg-brand text-white',
+            'bg-ice text-brand-700 ring-1 ring-soft',
+            'bg-ice text-brand-700 ring-1 ring-soft',
+        ];
+        const rankBorders = [
+            'border-l-amber-400',
+            'border-l-brand-700',
+            'border-l-brand',
+            'border-l-soft',
+            'border-l-soft',
         ];
 
         const salesIndexUrl = topSalesList.dataset.salesIndexUrl || '/sales';
@@ -899,22 +906,28 @@ function updateExecutiveSales(data) {
 
         const createSalesRow = (row, rank, selected, positionLabel = null) => {
             const item = document.createElement('li');
-            item.className = 'py-2.5 first:pt-0 last:pb-0';
+
+            const optVal = Number(row.optimism) || 0;
+            const asIsVal = Number(row.as_is) || 0;
+            const optWidth = optimismMax > 0 ? Math.min(100, Math.max(0, (optVal / optimismMax) * 100)) : 0;
+            const asIsWidth = optimismMax > 0 ? Math.min(optWidth, Math.max(0, (asIsVal / optimismMax) * 100)) : 0;
+            const ratioAsIs = optVal > 0 ? (asIsVal / optVal) * 100 : 0;
 
             const rowWrap = document.createElement('div');
-            rowWrap.className = 'flex items-center gap-1.5';
+            const borderCls = positionLabel ? 'border-l-brand-700' : (rankBorders[rank - 1] || 'border-l-soft');
+            rowWrap.className = `flex items-center gap-1 rounded-xl border border-line border-l-4 ${borderCls} bg-white p-1.5 transition hover:border-brand/50 hover:bg-ice/40 ${
+                selected ? 'bg-ice ring-1 ring-brand/40' : ''
+            }`;
 
             const button = document.createElement('button');
             button.type = 'button';
             button.dataset.executiveTopSalesName = row.nama_sales;
             button.setAttribute('aria-pressed', String(selected));
-            button.className = `flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left transition ${
-                selected ? 'bg-ice ring-1 ring-brand/40' : 'hover:bg-ice/60'
-            }`;
+            button.className = 'flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left';
 
             const rankBadge = document.createElement('span');
-            rankBadge.className = `grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold ${
-                positionLabel ? 'bg-slate-200 text-slate-700' : (rankColors[rank - 1] || 'bg-ice text-muted')
+            rankBadge.className = `grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold ${
+                positionLabel ? 'bg-brand-700 text-white' : (rankColors[rank - 1] || 'bg-ice text-muted')
             }`;
             rankBadge.textContent = String(rank);
 
@@ -922,29 +935,37 @@ function updateExecutiveSales(data) {
                 .map((part) => (part[0] || '').toUpperCase())
                 .join('');
             const avatar = document.createElement('span');
-            avatar.className = 'grid size-9 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700';
+            avatar.className = 'grid size-8 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700';
             avatar.setAttribute('aria-hidden', 'true');
             avatar.textContent = initials;
 
             const details = document.createElement('span');
             details.className = 'min-w-0 flex-1';
+            const titleRow = document.createElement('span');
+            titleRow.className = 'flex flex-wrap items-center gap-1.5';
             const name = document.createElement('span');
-            name.className = 'block truncate text-sm font-semibold text-ink';
+            name.className = 'truncate text-xs font-bold text-ink sm:text-sm';
             name.textContent = positionLabel ?? row.nama_sales;
+            const ratioPill = document.createElement('span');
+            ratioPill.className = 'rounded bg-ice px-1.5 py-0.5 text-[10px] font-bold text-brand-700 num';
+            ratioPill.textContent = `${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ratioAsIs)}% As Is`;
+            titleRow.append(name, ratioPill);
+
             const track = document.createElement('span');
-            track.className = 'mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ice';
-            const fill = document.createElement('span');
-            fill.className = 'block h-full rounded-full bg-gradient-to-r from-brand to-[#4DBFD0]';
-            fill.style.width = optimismMax > 0
-                ? `${Math.min(100, Math.max(0, (Number(row.optimism) / optimismMax) * 100))}%`
-                : '0%';
-            track.append(fill);
-            details.append(name, track);
+            track.className = 'relative mt-1.5 block h-2 overflow-hidden rounded-full bg-ice';
+            const fillOpt = document.createElement('span');
+            fillOpt.className = 'absolute inset-y-0 left-0 rounded-full bg-brand';
+            fillOpt.style.width = `${optWidth.toFixed(2)}%`;
+            const fillAsIs = document.createElement('span');
+            fillAsIs.className = 'absolute inset-y-0 left-0 rounded-full bg-brand-700';
+            fillAsIs.style.width = `${asIsWidth.toFixed(2)}%`;
+            track.append(fillOpt, fillAsIs);
+            details.append(titleRow, track);
 
             const amounts = document.createElement('span');
             amounts.className = 'shrink-0 text-right num';
             const opt = document.createElement('span');
-            opt.className = 'block text-sm font-bold text-ink';
+            opt.className = 'block text-xs font-extrabold text-ink sm:text-sm';
             opt.textContent = formatSingkat(row.optimism);
             opt.title = formatRupiah(row.optimism);
             const asIs = document.createElement('span');

@@ -189,52 +189,79 @@
             </div>
             <p class="mt-2 flex items-start gap-1.5 rounded-lg bg-ice px-2.5 py-2 text-[11px] font-medium leading-snug text-brand-700">
                 <x-icon name="info" class="mt-px size-3.5 shrink-0" />
-                Urutan ranking selalu dihitung berdasarkan skenario Optimism
+                Ranking berdasarkan Optimism. Klik baris untuk filter grafik atau panah ↗ untuk detail sales.
             </p>
+            <div class="mt-2.5 flex items-center gap-3 text-[11px] font-semibold text-muted">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="size-2.5 rounded-sm bg-brand-700"></span>
+                    As Is
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="size-2.5 rounded-sm bg-brand"></span>
+                    Pipeline Open
+                </span>
+            </div>
         </div>
 
         @php
             $topSalesOptimismMax = collect($salesPerformance['topSales'])
                 ->max(static fn (array $row): float => (float) $row['optimism']) ?? 0;
             $rankClasses = [
+                'bg-amber-400 text-brand-900',
                 'bg-brand-700 text-white',
-                'bg-brand-900 text-white',
-                'bg-soft text-brand-700',
-                'bg-ice text-muted',
-                'bg-ice text-muted',
+                'bg-brand text-white',
+                'bg-ice text-brand-700 ring-1 ring-soft',
+                'bg-ice text-brand-700 ring-1 ring-soft',
+            ];
+            $rankBorders = [
+                'border-l-amber-400',
+                'border-l-brand-700',
+                'border-l-brand',
+                'border-l-soft',
+                'border-l-soft',
             ];
         @endphp
 
-        <ol class="flex-1 divide-y divide-line px-5 py-3" data-executive-top-sales data-sales-index-url="{{ route('sales.index') }}">
+        <ol class="flex-1 space-y-2.5 p-4" data-executive-top-sales data-sales-index-url="{{ route('sales.index') }}">
             @forelse($salesPerformance['topSales'] as $salesRow)
                 @php
                     $parts = preg_split('/\s+/', trim($salesRow['nama_sales']), -1, PREG_SPLIT_NO_EMPTY) ?: [];
                     $initials = collect(array_slice($parts, 0, 2))
                         ->map(static fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
                         ->implode('');
-                    $progressWidth = $topSalesOptimismMax > 0
-                        ? min(100, max(0, (float) $salesRow['optimism'] / $topSalesOptimismMax * 100))
+                    $optimismVal = (float) $salesRow['optimism'];
+                    $asIsVal = (float) $salesRow['as_is'];
+                    $optimismWidth = $topSalesOptimismMax > 0
+                        ? min(100, max(0, $optimismVal / $topSalesOptimismMax * 100))
                         : 0;
+                    $asIsWidth = $topSalesOptimismMax > 0
+                        ? min($optimismWidth, max(0, $asIsVal / $topSalesOptimismMax * 100))
+                        : 0;
+                    $ratioAsIs = $optimismVal > 0 ? ($asIsVal / $optimismVal) * 100 : 0;
                     $isSelected = $selectedSales === $salesRow['nama_sales'];
                 @endphp
-                <li class="py-2.5 first:pt-0 last:pb-0">
-                    <div class="flex items-center gap-1.5">
+                <li>
+                    <div class="flex items-center gap-1 rounded-xl border border-line border-l-4 {{ $rankBorders[$loop->index] ?? 'border-l-soft' }} bg-white p-1.5 transition hover:border-brand/50 hover:bg-ice/40 {{ $isSelected ? 'bg-ice ring-1 ring-brand/40' : '' }}">
                         <button
                             type="button"
                             data-executive-top-sales-name="{{ $salesRow['nama_sales'] }}"
                             aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
-                            class="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left transition {{ $isSelected ? 'bg-ice ring-1 ring-brand/40' : 'hover:bg-ice/60' }}"
+                            class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left"
                         >
-                            <span class="grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold {{ $rankClasses[$loop->index] ?? 'bg-ice text-muted' }}">{{ $loop->iteration }}</span>
-                            <span class="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700" aria-hidden="true">{{ $initials }}</span>
+                            <span class="grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold {{ $rankClasses[$loop->index] ?? 'bg-ice text-muted' }}">{{ $loop->iteration }}</span>
+                            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold text-brand-700" aria-hidden="true">{{ $initials }}</span>
                             <span class="min-w-0 flex-1">
-                                <span class="block truncate text-sm font-semibold text-ink">{{ $salesRow['nama_sales'] }}</span>
-                                <span class="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ice" aria-hidden="true">
-                                    <span class="block h-full rounded-full bg-gradient-to-r from-brand to-[#4DBFD0]" style="width: {{ number_format($progressWidth, 2, '.', '') }}%"></span>
+                                <span class="flex flex-wrap items-center gap-1.5">
+                                    <span class="truncate text-xs font-bold text-ink sm:text-sm">{{ $salesRow['nama_sales'] }}</span>
+                                    <span class="rounded bg-ice px-1.5 py-0.5 text-[10px] font-bold text-brand-700 num">{{ number_format($ratioAsIs, 1, ',', '.') }}% As Is</span>
+                                </span>
+                                <span class="relative mt-1.5 block h-2 overflow-hidden rounded-full bg-ice" aria-hidden="true">
+                                    <span class="absolute inset-y-0 left-0 rounded-full bg-brand" style="width: {{ number_format($optimismWidth, 2, '.', '') }}%"></span>
+                                    <span class="absolute inset-y-0 left-0 rounded-full bg-brand-700" style="width: {{ number_format($asIsWidth, 2, '.', '') }}%"></span>
                                 </span>
                             </span>
                             <span class="num shrink-0 text-right">
-                                <span class="block text-sm font-bold text-ink" title="{{ \App\Support\Currency::format($salesRow['optimism']) }}">{{ \App\Support\Currency::formatShort($salesRow['optimism']) }}</span>
+                                <span class="block text-xs font-extrabold text-ink sm:text-sm" title="{{ \App\Support\Currency::format($salesRow['optimism']) }}">{{ \App\Support\Currency::formatShort($salesRow['optimism']) }}</span>
                                 <span class="block text-[10px] text-muted">As Is {{ \App\Support\Currency::formatShort($salesRow['as_is']) }}</span>
                             </span>
                         </button>
